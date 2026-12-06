@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="web/public/favicon.svg" width="96" height="96" alt="Auto Research Lab 图标">
+</p>
+
 **简体中文** | [English](README.md)
 
 # Auto Research Lab

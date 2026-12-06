@@ -1,4 +1,8 @@
-﻿**English** | [简体中文](README.zh-CN.md)
+﻿<p align="center">
+  <img src="web/public/favicon.svg" width="96" height="96" alt="Auto Research Lab icon">
+</p>
+
+**English** | [简体中文](README.zh-CN.md)
 
 # Auto Research Lab
 
