@@ -1,4 +1,6 @@
-﻿# Auto Research Lab
+﻿**English** | [简体中文](README.zh-CN.md)
+
+# Auto Research Lab
 
 Local-first research control plane for a single RTX 5060 Ti workstation. It runs a
 durable, deterministic research loop, protects evaluation and holdout data, records
