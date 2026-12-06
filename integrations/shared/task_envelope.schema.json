@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task_envelope.v1",
+  "type": "object",
+  "required": ["schema_version", "task_id", "project_id", "role", "objective", "allowed_operations", "forbidden_operations", "budget"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "task_id": {"type": "string"},
+    "project_id": {"type": "string"},
+    "branch_id": {"type": ["string", "null"]},
+    "experiment_id": {"type": ["string", "null"]},
+    "role": {"type": "string"},
+    "objective": {"type": "string", "maxLength": 8000},
+    "context_refs": {"type": "array", "items": {"type": "string"}},
+    "workspace_id": {"type": "string"},
+    "allowed_operations": {"type": "array", "items": {"type": "string"}},
+    "forbidden_operations": {"type": "array", "items": {"type": "string"}},
+    "required_capabilities": {"type": "array", "items": {"type": "string"}},
+    "execution_location": {"type": "string"},
+    "data_classification": {"type": "string"},
+    "budget": {
+      "type": "object",
+      "properties": {
+        "max_attempts": {"type": "integer", "minimum": 1},
+        "timeout_seconds": {"type": "integer", "minimum": 30}
+      }
+    },
+    "output_schema_ref": {"const": "worker_result.v1"},
+    "idempotency_key": {"type": "string"}
+  }
+}

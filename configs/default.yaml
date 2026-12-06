@@ -1,0 +1,56 @@
+# Auto Research Lab — default configuration
+# All values are adjustable defaults, not a grant of real resource consumption.
+
+app:
+  name: "Auto Research Lab"
+  data_dir: "./runs"
+  timezone: "local"
+
+web:
+  host: "127.0.0.1"
+  port: 8080
+  lan_enabled: false
+  allowed_lan_cidrs: []        # explicit opt-in only, e.g. ["192.168.1.0/24"]
+  authentication_required: true
+  session_ttl_hours: 12
+  secure_cookie: false         # set true when serving HTTPS
+
+research:
+  max_experiments_default: 20
+  max_agent_tasks_default: 100
+  max_runtime_hours_default: 4
+  exploration_ratio: 0.3
+  no_progress_window: 4
+  verification_seeds: [11, 29, 47]
+  holdout_once: true
+
+execution:
+  sandbox: "process_isolation_data_only"   # verified local level; no container runtime available
+  timeout_seconds: 600
+  gpu_concurrency: 1
+  gpu_reserve_mib: 1024
+  default_network_access: false
+  max_artifact_mb: 64
+
+harness:
+  routing: "capability_aware"
+  allow_paid_api_fallback: false
+  allow_unverified_modes: false
+  max_attempts: 2
+  providers:
+    workbuddy:   { enabled: true, mode: "discover", max_concurrency: 1 }
+    qwen_work:   { enabled: true, mode: "discover", max_concurrency: 1 }
+    doubao_work: { enabled: true, mode: "discover", max_concurrency: 1 }
+
+budget:
+  max_experiments: 20
+  max_agent_tasks: 100
+  max_runtime_hours: 4
+  max_tokens: null
+  max_additional_paid_cost: 0
+
+security:
+  login_rate_limit_per_minute: 10
+  session_cookie: "arl_session"
+  csrf_header: "X-CSRF-Token"
+  allowed_hosts: ["127.0.0.1", "localhost"]

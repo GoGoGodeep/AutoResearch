@@ -1,0 +1,44 @@
+{
+  "project": {
+    "name": "Prompt Triage Optimization",
+    "description": "Real prompt optimization against a fixed dataset. Blocked until a harness round-trip and protected evaluator are verified."
+  },
+  "goal": {
+    "objective": "Improve strict-JSON support triage accuracy on a frozen dev set without exceeding 30s latency or sending data to unapproved providers.",
+    "non_goals": ["No synthetic model outputs", "No unverified provider calls"],
+    "primary_metric": "accuracy",
+    "success_criteria": "dev improvement >= 0.02 with a verified harness, then one holdout run",
+    "allowed_changes": ["prompt text", "few-shot examples", "context selection"],
+    "data_sources": ["user-authorized support triage dataset"],
+    "stop_conditions": ["budget exhausted", "no verified harness", "user stop"]
+  },
+  "config": {
+    "demo": "prompt_optimization",
+    "workspace": "projects/example_prompt",
+    "baseline": "baseline/prompt.md",
+    "program": "README.md",
+    "evaluation": {
+      "profile": "requires_verified_harness",
+      "primary_metric": "accuracy",
+      "direction": "maximize",
+      "minimum_improvement": 0.02,
+      "protect_evaluator": true,
+      "protect_holdout": true,
+      "constraints": {"max_latency_seconds": 30}
+    },
+    "strategy": {"name": "manual_batch_search", "exploration_ratio": 0.3},
+    "dataset": {"name": "support_triage_user_dataset", "split": "dev/validation/holdout"}
+  },
+  "budget": {
+    "max_experiments": 20,
+    "max_agent_tasks": 60,
+    "max_runtime_hours": 4,
+    "max_tokens": null,
+    "max_additional_paid_cost": 0
+  },
+  "routing": {
+    "mode": "capability_aware",
+    "providers": ["workbuddy", "qwen_work", "doubao_work"],
+    "require_verified": true
+  }
+}

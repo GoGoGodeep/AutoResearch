@@ -1,0 +1,10 @@
+{
+  "weights": {
+    "BILLING": {"refund": 1.0},
+    "TECHNICAL": {"crash": 1.0},
+    "ACCOUNT": {"password": 1.0},
+    "DELIVERY": {"tracking": 1.0}
+  },
+  "bias": {"BILLING": 0.0, "TECHNICAL": 0.0, "ACCOUNT": 0.0, "DELIVERY": 0.0},
+  "tie_break": ["BILLING", "TECHNICAL", "ACCOUNT", "DELIVERY"]
+}

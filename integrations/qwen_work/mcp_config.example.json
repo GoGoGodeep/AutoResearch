@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "auto-research-bridge": {
+      "command": "D:\\Auto Research\\auto-research\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "auto_research.bridge.mcp_stdio"],
+      "env": {
+        "PYTHONPATH": "D:\\Auto Research\\auto-research\\src",
+        "AR_WORKER_TOKEN": "<create with: autoresearch token create --name qwen_work --provider qwen_work>",
+        "AR_WORKER_PROVIDER": "qwen_work",
+        "AR_WORKER_ID": "qwen_work-desktop"
+      }
+    }
+  }
+}

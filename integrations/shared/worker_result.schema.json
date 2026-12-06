@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "worker_result.v1",
+  "type": "object",
+  "required": ["task_id", "status", "summary", "structured_result"],
+  "additionalProperties": true,
+  "properties": {
+    "task_id": {"type": "string", "minLength": 3},
+    "status": {"enum": ["completed", "failed", "needs_review", "blocked"]},
+    "summary": {"type": "string", "maxLength": 8000},
+    "structured_result": {"type": "object"},
+    "artifacts": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "artifact_id": {"type": "string"},
+          "sha256": {"type": "string"}
+        }
+      }
+    },
+    "modified_files": {"type": "array", "items": {"type": "string"}, "maxItems": 200},
+    "evidence": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string"},
+          "url": {"type": "string", "pattern": "^https?://"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "errors": {"type": "array", "items": {"type": "string"}},
+    "usage": {
+      "type": "object",
+      "properties": {
+        "input_tokens": {"type": ["integer", "null"]},
+        "output_tokens": {"type": ["integer", "null"]},
+        "estimated": {"type": "boolean"},
+        "source": {"type": "string"},
+        "wall_time_s": {"type": "number"}
+      }
+    },
+    "next_steps": {"type": "array", "items": {"type": "string"}}
+  }
+}

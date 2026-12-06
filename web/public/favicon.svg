@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0b1119"/>
+  <ellipse cx="32" cy="32" rx="22" ry="10" fill="none" stroke="#2dd4bf" stroke-width="2" transform="rotate(-28 32 32)" opacity="0.6"/>
+  <text x="18" y="42" font-family="Segoe UI, sans-serif" font-size="26" font-weight="700" fill="#e7eef5">A</text>
+  <text x="36" y="42" font-family="Segoe UI, sans-serif" font-size="26" font-weight="700" fill="#2dd4bf">R</text>
+</svg>

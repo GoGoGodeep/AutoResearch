@@ -1,0 +1,40 @@
+{
+  "project": {
+    "name": "确定性规则路由器",
+    "description": "CPU-only deterministic demo that exercises the full research loop with real measured metrics."
+  },
+  "goal": {
+    "objective": "Improve macro-F1 on the fixed synthetic support-router dev split while keeping mean inference latency below 5 ms.",
+    "non_goals": ["No external model calls", "No deep-learning training"],
+    "primary_metric": "macro_f1",
+    "success_criteria": "dev macro-F1 improvement >= 0.01 and consistent bootstrap direction across 3 seeds",
+    "allowed_changes": ["rule weights", "class biases", "tie-break"],
+    "data_sources": ["deterministic synthetic dataset v1"],
+    "stop_conditions": ["budget exhausted", "no improvement window", "user stop"]
+  },
+  "config": {
+    "demo": "rule_router",
+    "workspace": "projects/example_cpu",
+    "baseline": "baseline_weighted_rules_v0",
+    "program": "program.md",
+    "evaluation": {
+      "profile": "fixed_rule_router_evaluator_v1",
+      "primary_metric": "macro_f1",
+      "direction": "maximize",
+      "minimum_improvement": 0.01,
+      "protect_evaluator": true,
+      "protect_holdout": true,
+      "constraints": {"max_latency_ms": 5.0}
+    },
+    "strategy": {"name": "coordinate_search", "exploration_ratio": 0.3, "max_candidates": 14},
+    "dataset": {"name": "synthetic_support_router_v1", "version": "v1", "seed": 20261206}
+  },
+  "budget": {
+    "max_experiments": 12,
+    "max_agent_tasks": 0,
+    "max_runtime_hours": 1,
+    "max_tokens": null,
+    "max_additional_paid_cost": 0
+  },
+  "routing": {"mode": "programmatic", "providers": []}
+}

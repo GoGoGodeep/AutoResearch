@@ -1,0 +1,17 @@
+# runtime data
+runs/
+*.db
+*.db-wal
+*.db-shm
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+node_modules/
+web/dist/
+.env
+*.log
+
+# bridge secrets
+bridge/
