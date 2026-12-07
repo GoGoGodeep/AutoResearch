@@ -13,5 +13,5 @@ web/dist/
 .env
 *.log
 
-# bridge secrets
-bridge/
+# bridge secrets (data dir; never ignore source code under src/)
+runs/bridge/

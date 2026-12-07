@@ -14,6 +14,7 @@ from . import budget, db, resources
 from .config import ROOT, get_settings, new_id, now_iso
 from .harness.discovery import discover_all, discover_provider
 from .research.engine import Engine
+from .research import quickstart as quickstart_service
 from .research.reporting import generate_report
 from .state import set_project_state
 
@@ -53,6 +54,46 @@ def _table(rows: list[dict[str, Any]], cols: list[str]) -> None:
     typer.echo("  ".join("-" * widths[c] for c in cols))
     for r in rows:
         typer.echo("  ".join(str(r.get(c, "")).ljust(widths[c]) for c in cols))
+
+
+def _print_quickstart(result: dict[str, Any]) -> None:
+    state = result.get("project_state")
+    color = typer.colors.GREEN if result.get("started") else (
+        typer.colors.YELLOW if result.get("waiting_for_agent") else typer.colors.RED
+    )
+    typer.secho(
+        f"project={result.get('project_id')}  job={result.get('job_id')}  "
+        f"state={state}  started={result.get('started')}",
+        fg=color,
+    )
+    summary = result.get("summary") or {}
+    if summary:
+        typer.echo(
+            f"  {summary.get('name') or ''}\n"
+            f"  metric={summary.get('primary_metric')} {summary.get('direction')} "
+            f"min={summary.get('minimum_improvement')}  "
+            f"metrics={summary.get('metrics')}  budget={summary.get('experiment_budget')}"
+        )
+        dataset = summary.get("dataset") or {}
+        typer.echo(
+            f"  dataset={dataset.get('name')} ({dataset.get('kind')}, {dataset.get('size')}, "
+            f"{dataset.get('split')})"
+        )
+        baseline = summary.get("baseline") or {}
+        evaluator = summary.get("evaluator") or {}
+        typer.echo(f"  baseline={baseline.get('name')} ({baseline.get('kind')})  "
+                   f"evaluator={evaluator.get('kind')}")
+    readiness = result.get("readiness") or {}
+    if readiness.get("task_id"):
+        typer.echo(f"  agent task: {readiness['task_id']}")
+    blocking = readiness.get("blocking") or []
+    if blocking:
+        typer.secho("  blockers:", fg=typer.colors.YELLOW)
+        for item in blocking[:10]:
+            label = item.get("path") or item.get("id")
+            typer.echo(f"    - {label}: {item.get('detail')}")
+    if result.get("error"):
+        typer.secho(f"  error: {result['error']}", fg=typer.colors.RED)
 
 
 @app.command()
@@ -207,6 +248,83 @@ def run(project: str = typer.Option(None, "--project", "-p"), max_cycles: int = 
         typer.echo("\ninterrupted; state is durable, resume with `autoresearch worker`")
     finally:
         engine.stop()
+
+
+@app.command()
+def research(
+    path: Path = typer.Argument(..., exists=True, dir_okay=False, readable=True, help="研究协议 Markdown 文件"),
+    mode: str = typer.Option("deterministic", "--mode", help="deterministic | agent-first"),
+    allow_external_transfer: bool = typer.Option(
+        False, "--allow-external-transfer",
+        help="agent-first 必须显式授权把文档发送给已验证 Harness",
+    ),
+    provider: str = typer.Option(None, "--provider", help="指定 Harness provider"),
+    start: bool = typer.Option(True, "--start/--no-start", help="预检通过后立即启动"),
+    wait_seconds: int = typer.Option(0, "--wait-seconds", min=0, max=600, help="等待 Agent 完成的秒数"),
+    as_json: bool = typer.Option(False, "--json", help="输出机器可读 JSON"),
+) -> None:
+    """一次调用完成：Markdown -> 项目 -> 审核/冻结/预检 -> 启动。
+
+    这是编排层；科学字段门禁、预检和证据规则不会被跳过。缺少可执行资源时
+    会返回 BLOCKED 及具体阻塞项，不会伪造启动。
+    """
+    db.init_db()
+    normalized = {
+        "agent-first": "agent_first",
+        "agent_first": "agent_first",
+        "deterministic": "deterministic",
+    }.get(mode, mode)
+    if normalized not in {"deterministic", "agent_first"}:
+        typer.secho(f"未知模式：{mode}（可选 deterministic / agent-first）", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
+    try:
+        content = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        typer.secho(f"无法读取文件（需要 UTF-8）：{exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    try:
+        result = quickstart_service.quickstart(
+            [{"filename": path.name, "content": content}],
+            mode=normalized,
+            allow_external_transfer=allow_external_transfer,
+            provider=provider,
+            start=start,
+            wait_seconds=wait_seconds,
+            actor=None,
+        )
+    except Exception as exc:
+        typer.secho(f"quickstart 失败：{type(exc).__name__}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    if as_json:
+        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        _print_quickstart(result)
+    if result.get("waiting_for_agent"):
+        typer.secho("Agent 任务已排队；完成后运行 research-resume 继续。", fg=typer.colors.YELLOW)
+    if start and not result.get("started") and not result.get("waiting_for_agent"):
+        raise typer.Exit(1)
+
+
+@app.command("research-resume")
+def research_resume(
+    project: str = typer.Argument(..., help="项目 ID"),
+    start: bool = typer.Option(True, "--start/--no-start", help="预检通过后立即启动"),
+    wait_seconds: int = typer.Option(0, "--wait-seconds", min=0, max=600, help="等待 Agent 完成的秒数"),
+    as_json: bool = typer.Option(False, "--json", help="输出机器可读 JSON"),
+) -> None:
+    """继续一个 agent-first 或已中断的 quickstart 项目。"""
+    db.init_db()
+    try:
+        result = quickstart_service.drive(project, start=start, wait_seconds=wait_seconds, actor=None)
+    except Exception as exc:
+        typer.secho(f"resume 失败：{type(exc).__name__}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    if as_json:
+        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        _print_quickstart(result)
+    if start and not result.get("started") and not result.get("waiting_for_agent"):
+        raise typer.Exit(1)
 
 
 @app.command()

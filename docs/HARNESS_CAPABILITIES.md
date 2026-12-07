@@ -1,6 +1,6 @@
 # Harness Capabilities — local evidence registry
 
-Generated: `2026-12-06T12:14:51.479Z` · schema `harness-capabilities.v1`
+Generated: `2026-12-06T12:28:20.260Z` · schema `harness-capabilities.v1`
 
 > 本文件只声称直接观测到的本机事实。安装/版本/进程为已验证；执行能力以能力表为准，
 > 未验证项默认禁用。未读取任何登录凭据、Cookie 或私有认证数据库。
@@ -40,10 +40,10 @@ Generated: `2026-12-06T12:14:51.479Z` · schema `harness-capabilities.v1`
 | --- | --- | --- |
 | installation | `verified` | D:\workbuddy\WorkBuddy.exe  |
 | version | `verified` | version=5.12.3  |
-| process_running | `verified` | pids=[42148, 46084, 48720, 52584, 52680, 66984, 68036, 68484, 71908, 76536]  |
+| process_running | `verified` | pids=[54548, 55444, 72584, 73040, 74472, 75444, 81748]  |
 | cli_present | `verified` | D:\workbuddy\versions\5.12.3\resources\app.asar.unpacked\cli\bin\codebuddy  |
 | config_dir_present | `verified` | C:\Users\Admin\.workbuddy  |
-| mcp_pull | `unverified` | product-level MCP support not exercised 需要用户在客户端导入本项目 MCP server 并完成一次 claim/submit 往返 |
+| mcp_pull | `verified` | mcp round-trip task_0081bc855de3 nonce matched at 2026-12-06T12:26:43.399Z  |
 | official_push | `blocked` | no verified official push interface for this desktop product  |
 | scheduled_pull | `unverified` | official scheduled task support not exercised  |
 | file_handoff | `unverified` | bridge is ready; desktop agent file access not yet proven  |
@@ -71,7 +71,7 @@ Notes:
 | --- | --- | --- |
 | installation | `verified` | D:\QwenCode\QwenWorkCN\2.4.4-26120201\QwenWorkCN.exe  |
 | version | `verified` | version=2.4.4  |
-| process_running | `verified` | pids=[37200, 40856, 45084, 45328, 56080, 59580, 60368, 68964, 72248, 72276, 76020, 77176, 84760, 85608]  |
+| process_running | `verified` | pids=[37200, 40856, 45084, 45328, 56080, 59580, 60368, 68964, 72248, 72276, 76020, 77176, 84760, 85552, 85608]  |
 | cli_present | `unsupported` | no product CLI detected  |
 | config_dir_present | `verified` | C:\Users\Admin\AppData\Roaming\QwenWorkCN  |
 | mcp_pull | `verified` | mcp round-trip task_7b7e9cc9e06e nonce matched at 2026-12-06T12:01:25.234Z  |
@@ -105,7 +105,7 @@ Notes:
 | process_running | `verified` | pids=[40844, 48100, 50288, 59660, 61860, 62412, 66600, 66844, 67080, 68012, 72216, 74812, 76156, 76748, 77920, 78364, 78680, 81000, 84812]  |
 | cli_present | `unsupported` | no product CLI detected  |
 | config_dir_present | `verified` | C:\Users\Admin\AppData\Roaming\DoubaoWork  |
-| mcp_pull | `unverified` | product-level MCP support not exercised 需要用户在客户端导入本项目 MCP server 并完成一次 claim/submit 往返 |
+| mcp_pull | `verified` | mcp round-trip task_2c4b8e2c1300 nonce matched at 2026-12-06T12:26:46.547Z  |
 | official_push | `blocked` | no verified official push interface for this desktop product  |
 | scheduled_pull | `unverified` | official scheduled task support not exercised  |
 | file_handoff | `unverified` | bridge is ready; desktop agent file access not yet proven  |
@@ -122,7 +122,7 @@ Notes:
 ## What remains unverified
 
 - 外部主动派发（Official Push）：未发现/未验证适用于个人桌面端的受支持接口。
-- MCP Pull：已完成真实 claim/submit 往返：千问工作；其余客户端见上方能力表。
+- MCP Pull：已完成真实 claim/submit 往返：WorkBuddy、千问工作、豆包工作；其余客户端见上方能力表。
 - File handoff：已完成真实回写：千问工作；其余客户端见上方能力表。
 - 自动触发（Scheduled Pull）：未在客户端配置并验证，默认禁用。
 - 取消：无法证明远端任务停止；本地只撤销派发与结果提交权限。
@@ -148,4 +148,4 @@ autoresearch harness test --provider <provider> --mode manual
 
 Machine-readable copy: `configs/harness_capabilities.json`.
 
-_Generated at 2026-12-06T12:14:52.243Z — no simulated capabilities._
+_Generated at 2026-12-06T12:28:21.504Z — no simulated capabilities._

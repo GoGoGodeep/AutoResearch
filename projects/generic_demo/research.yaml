@@ -1,0 +1,133 @@
+schema_version: research_protocol.v3
+research_type: algorithm_optimization
+definition:
+  name: Generic Command Demo：阈值与权重配置搜索
+  background: 一个自带数据生成器、Baseline 与独立 Evaluator 的最小研究项目，用于验证通用执行器。
+  question: 在固定合成数据与独立确定性评估器下，调整阈值与权重缩放能否提升 quality_score？
+  objectives:
+    - 生成 120 条可复现的合成数据，划分 dev/validation/holdout。
+    - 实现固定阈值 Baseline 与独立确定性 Evaluator。
+    - 在配置网格中搜索，记录每次实验并在冻结后执行一次 holdout。
+  deliverables:
+    - 研究报告
+    - 实验记录
+    - 可复现脚本
+  workspace: ""
+research:
+  hypotheses:
+    - statement: 调整阈值与权重缩放可以提升 quality_score。
+      rationale: 基线阈值不一定匹配合成数据的分数分布。
+      falsification: quality_score 相对基线的提升小于 0.5，或硬约束失败。
+  routes:
+    - name: 阈值与权重配置网格
+      description: 在预声明的阈值/权重组合中顺序搜索。
+      risk: dev 过拟合；配置空间有限。
+  dataset:
+    name: generic_threshold_benchmark_v1
+    kind: synthetic
+    path: data/dataset.json
+    generator: python generate.py
+    size: 120
+    split:
+      dev: 72
+      validation: 24
+      holdout: 24
+    label_field: label
+    notes: 生成器固定随机种子与划分；标签只在评估器侧读取。
+  baseline:
+    name: Fixed Threshold Baseline
+    kind: command
+    command: python baseline.py
+    self_test_command: python baseline.py --self-test
+    allow_command_execution: true
+    description: 固定阈值 0.65 的规则基线，只读取公开特征。
+  evaluation:
+    evaluator:
+      kind: command.custom
+      command: python evaluator.py
+      allow_command_execution: true
+      protected: true
+    mode: single
+    metrics:
+      - name: quality_score
+        description: 准确率映射到 0-100 的综合质量分
+        unit: score
+        range: [0, 100]
+        direction: maximize
+        role: primary
+        weight: 1.0
+        minimum_improvement: 0.5
+        improvement_type: absolute
+        hard_constraint: false
+        statistical_method: none
+    validation:
+      method: none
+      rounds: 20
+      confidence: 0.9
+      seeds: [11]
+    holdout:
+      enabled: true
+      once: true
+      split: holdout
+      custodian: trusted_finalizer
+    constraints: []
+  optimization:
+    primary_metric: quality_score
+    direction: maximize
+    minimum_improvement: 0.5
+    improvement_type: absolute
+  strategy:
+    name: config_grid
+    exploration_ratio: 0.0
+    max_candidates: 12
+    candidate_command: python candidate.py
+    parameters:
+      - name: threshold
+        values: [0.7, 0.65, 0.6, 0.55, 0.75]
+      - name: weight_scale
+        values: [1.0, 0.9, 1.1]
+  risks:
+    - risk: 合成数据不代表真实业务分布
+      impact: 结论只适用于本 Benchmark
+      mitigation: holdout 只做一次确定性验证，报告明确声明限制
+    - risk: 候选配置空间有限
+      impact: 可能找不到最优配置
+      mitigation: 记录所有负结果，不夸大收益
+  assumptions:
+    - 候选脚本与评估器由项目维护，平台不生成或修改评估器。
+  uncertainties:
+    - 未运行配对 bootstrap；不声称统计显著性。
+  permissions:
+    agent_may_edit_evaluator: false
+    agent_may_read_holdout: false
+    preparation_context_isolated: true
+resources:
+  execution_profile: cpu_only
+  max_concurrency: 1
+  experiment_budget: 8
+  wall_time_hours: 1
+  per_experiment_timeout_s: 30
+  preparation_budget:
+    planner_runs: 1
+    experiments: 0
+    wall_time_minutes: 10
+  gpu_budget_mib: 0
+  gpu_concurrency: 0
+  no_progress_threshold: 4
+  max_research_branches: 1
+  paid_cost_budget_usd: 0
+  harnesses:
+    - provider: workbuddy
+      enabled: false
+      max_concurrency: 1
+    - provider: qwen_work
+      enabled: false
+      max_concurrency: 1
+    - provider: doubao_work
+      enabled: false
+      max_concurrency: 1
+  stop_conditions:
+    - experiment_budget_exhausted
+    - no_improvement_window
+    - wall_time_exhausted
+    - user_stop

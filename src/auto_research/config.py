@@ -55,7 +55,7 @@ class Settings:
         self.secure_cookie = bool(web.get("secure_cookie", False))
         self.session_cookie = raw.get("security", {}).get("session_cookie", "arl_session")
         self.csrf_header = raw.get("security", {}).get("csrf_header", "X-CSRF-Token")
-        self.login_rate_limit = int(raw.get("security", {}).get("login_rate_limit_per_minute", 10))
+        self.login_rate_limit = int(os.environ.get("AR_LOGIN_RATE_LIMIT", raw.get("security", {}).get("login_rate_limit_per_minute", 10)))
         self.allowed_hosts = list(raw.get("security", {}).get("allowed_hosts") or [])
 
         research = raw.get("research", {})

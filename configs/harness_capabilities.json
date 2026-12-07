@@ -1,6 +1,6 @@
 {
   "schema": "harness-capabilities.v1",
-  "generated_at": "2026-12-06T12:14:51.479Z",
+  "generated_at": "2026-12-06T12:28:20.260Z",
   "environment": {
     "os": "Windows 11 10.0.26200",
     "python": "3.12.12",
@@ -19,43 +19,31 @@
       "process_running": true,
       "processes": [
         {
-          "pid": 42148,
+          "pid": 54548,
           "name": "WorkBuddy-app.exe"
         },
         {
-          "pid": 46084,
+          "pid": 55444,
           "name": "WorkBuddy-app.exe"
         },
         {
-          "pid": 48720,
+          "pid": 72584,
           "name": "WorkBuddy-app.exe"
         },
         {
-          "pid": 52584,
+          "pid": 73040,
           "name": "WorkBuddy-app.exe"
         },
         {
-          "pid": 52680,
+          "pid": 74472,
           "name": "WorkBuddy-app.exe"
         },
         {
-          "pid": 66984,
+          "pid": 75444,
           "name": "WorkBuddy-app.exe"
         },
         {
-          "pid": 68036,
-          "name": "WorkBuddy-app.exe"
-        },
-        {
-          "pid": 68484,
-          "name": "WorkBuddy-app.exe"
-        },
-        {
-          "pid": 71908,
-          "name": "WorkBuddy-app.exe"
-        },
-        {
-          "pid": 76536,
+          "pid": 81748,
           "name": "WorkBuddy-app.exe"
         }
       ],
@@ -68,92 +56,93 @@
           "status": "verified",
           "evidence": "D:\\workbuddy\\WorkBuddy.exe",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "version": {
           "status": "verified",
           "evidence": "version=5.12.3",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "process_running": {
           "status": "verified",
-          "evidence": "pids=[42148, 46084, 48720, 52584, 52680, 66984, 68036, 68484, 71908, 76536]",
+          "evidence": "pids=[54548, 55444, 72584, 73040, 74472, 75444, 81748]",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "cli_present": {
           "status": "verified",
           "evidence": "D:\\workbuddy\\versions\\5.12.3\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "config_dir_present": {
           "status": "verified",
           "evidence": "C:\\Users\\Admin\\.workbuddy",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "mcp_pull": {
-          "status": "unverified",
-          "evidence": "product-level MCP support not exercised",
-          "note": "需要用户在客户端导入本项目 MCP server 并完成一次 claim/submit 往返",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "status": "verified",
+          "evidence": "mcp round-trip task_0081bc855de3 nonce matched at 2026-12-06T12:26:43.399Z",
+          "note": "",
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "official_push": {
           "status": "blocked",
           "evidence": "no verified official push interface for this desktop product",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "scheduled_pull": {
           "status": "unverified",
           "evidence": "official scheduled task support not exercised",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "file_handoff": {
           "status": "unverified",
           "evidence": "bridge is ready; desktop agent file access not yet proven",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "local_file_access": {
           "status": "unverified",
           "evidence": "requires supervised PoC in an authorized workspace",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "local_gpu_access": {
           "status": "unverified",
           "evidence": "not tested; GPU experiments run under engine control",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "cancel": {
           "status": "unsupported",
           "evidence": "no verified external cancellation API",
           "note": "本地只能停止派发并撤销结果提交权限",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "usage_tokens": {
           "status": "unverified",
           "evidence": "no public per-task token usage interface verified",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         },
         "non_interactive": {
           "status": "unverified",
           "evidence": "not tested; login/confirmation may require the user",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.238Z"
+          "checked_at": "2026-12-06T12:28:21.499Z"
         }
       },
       "verified_modes": [
         "cli_present_not_executed",
-        "config_dir_present"
+        "config_dir_present",
+        "mcp_pull"
       ],
-      "checked_at": "2026-12-06T12:14:52.238Z",
+      "checked_at": "2026-12-06T12:28:21.499Z",
       "notes": [
         "安装/版本/进程为实测事实；执行能力以能力表为准，未验证项默认禁用。",
         "未读取任何登录凭据、Cookie 或私有认证数据库。"
@@ -219,6 +208,10 @@
           "name": "qwenworkhelper.exe"
         },
         {
+          "pid": 85552,
+          "name": "QwenWorkCN.exe"
+        },
+        {
           "pid": 85608,
           "name": "QwenWorkCN.exe"
         }
@@ -232,85 +225,85 @@
           "status": "verified",
           "evidence": "D:\\QwenCode\\QwenWorkCN\\2.4.4-26120201\\QwenWorkCN.exe",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "version": {
           "status": "verified",
           "evidence": "version=2.4.4",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "process_running": {
           "status": "verified",
-          "evidence": "pids=[37200, 40856, 45084, 45328, 56080, 59580, 60368, 68964, 72248, 72276, 76020, 77176, 84760, 85608]",
+          "evidence": "pids=[37200, 40856, 45084, 45328, 56080, 59580, 60368, 68964, 72248, 72276, 76020, 77176, 84760, 85552, 85608]",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "cli_present": {
           "status": "unsupported",
           "evidence": "no product CLI detected",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "config_dir_present": {
           "status": "verified",
           "evidence": "C:\\Users\\Admin\\AppData\\Roaming\\QwenWorkCN",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "mcp_pull": {
           "status": "verified",
           "evidence": "mcp round-trip task_7b7e9cc9e06e nonce matched at 2026-12-06T12:01:25.234Z",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "official_push": {
           "status": "blocked",
           "evidence": "no verified official push interface for this desktop product",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "scheduled_pull": {
           "status": "unverified",
           "evidence": "official scheduled task support not exercised",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "file_handoff": {
           "status": "verified",
           "evidence": "file round-trip task_333725ac03ae nonce matched at 2026-12-06T11:24:00.567Z",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "local_file_access": {
           "status": "unverified",
           "evidence": "requires supervised PoC in an authorized workspace",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "local_gpu_access": {
           "status": "unverified",
           "evidence": "not tested; GPU experiments run under engine control",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "cancel": {
           "status": "unsupported",
           "evidence": "no verified external cancellation API",
           "note": "本地只能停止派发并撤销结果提交权限",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "usage_tokens": {
           "status": "unverified",
           "evidence": "no public per-task token usage interface verified",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         },
         "non_interactive": {
           "status": "unverified",
           "evidence": "not tested; login/confirmation may require the user",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.240Z"
+          "checked_at": "2026-12-06T12:28:21.501Z"
         }
       },
       "verified_modes": [
@@ -318,7 +311,7 @@
         "mcp_pull",
         "file_handoff"
       ],
-      "checked_at": "2026-12-06T12:14:52.240Z",
+      "checked_at": "2026-12-06T12:28:21.501Z",
       "notes": [
         "安装/版本/进程为实测事实；执行能力以能力表为准，未验证项默认禁用。",
         "未读取任何登录凭据、Cookie 或私有认证数据库。"
@@ -417,91 +410,92 @@
           "status": "verified",
           "evidence": "D:\\DoubaoWork\\app\\DoubaoWork.exe",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "version": {
           "status": "verified",
           "evidence": "version=2.38.25",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "process_running": {
           "status": "verified",
           "evidence": "pids=[40844, 48100, 50288, 59660, 61860, 62412, 66600, 66844, 67080, 68012, 72216, 74812, 76156, 76748, 77920, 78364, 78680, 81000, 84812]",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "cli_present": {
           "status": "unsupported",
           "evidence": "no product CLI detected",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "config_dir_present": {
           "status": "verified",
           "evidence": "C:\\Users\\Admin\\AppData\\Roaming\\DoubaoWork",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "mcp_pull": {
-          "status": "unverified",
-          "evidence": "product-level MCP support not exercised",
-          "note": "需要用户在客户端导入本项目 MCP server 并完成一次 claim/submit 往返",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "status": "verified",
+          "evidence": "mcp round-trip task_2c4b8e2c1300 nonce matched at 2026-12-06T12:26:46.547Z",
+          "note": "",
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "official_push": {
           "status": "blocked",
           "evidence": "no verified official push interface for this desktop product",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "scheduled_pull": {
           "status": "unverified",
           "evidence": "official scheduled task support not exercised",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "file_handoff": {
           "status": "unverified",
           "evidence": "bridge is ready; desktop agent file access not yet proven",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "local_file_access": {
           "status": "unverified",
           "evidence": "requires supervised PoC in an authorized workspace",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "local_gpu_access": {
           "status": "unverified",
           "evidence": "not tested; GPU experiments run under engine control",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "cancel": {
           "status": "unsupported",
           "evidence": "no verified external cancellation API",
           "note": "本地只能停止派发并撤销结果提交权限",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "usage_tokens": {
           "status": "unverified",
           "evidence": "no public per-task token usage interface verified",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         },
         "non_interactive": {
           "status": "unverified",
           "evidence": "not tested; login/confirmation may require the user",
           "note": "",
-          "checked_at": "2026-12-06T12:14:52.242Z"
+          "checked_at": "2026-12-06T12:28:21.503Z"
         }
       },
       "verified_modes": [
-        "config_dir_present"
+        "config_dir_present",
+        "mcp_pull"
       ],
-      "checked_at": "2026-12-06T12:14:52.242Z",
+      "checked_at": "2026-12-06T12:28:21.503Z",
       "notes": [
         "安装/版本/进程为实测事实；执行能力以能力表为准，未验证项默认禁用。",
         "未读取任何登录凭据、Cookie 或私有认证数据库。"

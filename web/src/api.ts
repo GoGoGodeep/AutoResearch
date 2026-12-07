@@ -44,6 +44,10 @@ export function patch<T = any>(path: string, body: any): Promise<T> {
   return api<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 }
 
+export function del<T = any>(path: string): Promise<T> {
+  return api<T>(path, { method: "DELETE" });
+}
+
 export const fmt = {
   score(v: number | null | undefined, digits = 4) {
     return v === null || v === undefined || Number.isNaN(v) ? "—" : Number(v).toFixed(digits);
@@ -80,9 +84,9 @@ export const fmt = {
 
 export const stateTone = (state: string): "ok" | "warn" | "bad" | "info" | "muted" => {
   if (["RUNNING", "COMPLETED", "RESUME", "RESUMING", "RECORDING"].includes(state)) return "ok";
-  if (["PAUSED", "PAUSING", "WAITING_FOR_AGENT", "READY", "DRAFT", "FINALIZING"].includes(state)) return "warn";
-  if (["FAILED", "BLOCKED", "ERROR"].includes(state)) return "bad";
-  if (["BASELINING", "PLANNING", "IMPLEMENTING", "EXECUTING", "EVALUATING", "VERIFYING", "DECIDING", "RECONCILING"].includes(state)) return "info";
+  if (["PAUSED", "PAUSING", "WAITING_FOR_AGENT", "READY", "DRAFT", "FINALIZING", "REVIEW_REQUIRED", "BLOCKED"].includes(state)) return "warn";
+  if (["FAILED", "ERROR", "CANCELLED"].includes(state)) return "bad";
+  if (["SCOPING", "DESIGNING", "PREPARING", "VALIDATING", "BASELINING", "PLANNING", "IMPLEMENTING", "EXECUTING", "EVALUATING", "VERIFYING", "DECIDING", "RECONCILING"].includes(state)) return "info";
   return "muted";
 };
 

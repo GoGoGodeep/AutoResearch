@@ -59,7 +59,19 @@
 | `bridge/mcp_tools.py` | 11 MCP tool implementations and JSON-RPC dispatch |
 | `bridge/mcp_stdio.py` | official MCP SDK stdio server |
 | `bridge/http_bridge.py` | authenticated Streamable-HTTP-style JSON-RPC endpoint |
+| `api/routes_builder.py` | draft wizard, planner, import, protocol freeze, documents, preflight |
 | `api/*` | auth, projects, experiments, harnesses, resources, SSE, artifacts |
+| `research/schema.py` | research definition / protocol / resource plan schema and validation |
+| `research/types.py` | six research types and dynamic form profiles |
+| `research/evaluators.py` | metric computation, weighted score, Pareto front, evaluator self-test |
+| `research/planner.py` | Harness Broker planner and labelled deterministic template planner |
+| `research/importer.py` | legacy program.md / research.yaml / evaluation_spec.yaml / manifest parsing |
+| `research/spec_import/` | Intelligent Import V3: Markdown AST, deterministic extraction, provenance, merge/conflict, semantic validation, missing-field resolution, Harness semantic parsing, state machine and review service |
+| `api/routes_import.py` | stateful spec-import API (create/progress/field decisions/confirm/reparse/export) |
+| `research/documents.py` | nine generated artifacts, versioning and DB↔file consistency |
+| `research/preflight.py` | dataset/baseline/evaluator/GPU/budget/permission checks and gate |
+| `research/preparation.py` | protocol freeze, baseline preparation, READY/BLOCKED transition |
+| `research/lifecycle.py` | extended lifecycle metadata and safe stage advancement |
 | `security.py` | scrypt passwords, sessions, CSRF, worker tokens, rate limit |
 | `resources.py` | psutil + nvidia-smi telemetry, GPU admission |
 | `gpu_smoke.py` | PTX vector-add kernel through CUDA driver API, OOM probe |
@@ -70,13 +82,29 @@
 ### Project
 
 ```text
-DRAFT → VALIDATING → READY → BASELINING → RUNNING
-RUNNING → PLANNING → IMPLEMENTING → EXECUTING → EVALUATING → VERIFYING
-        → DECIDING → RECORDING → RUNNING
-any active → PAUSING → PAUSED → RESUMING → RUNNING
-blocked → WAITING_APPROVAL / WAITING_FOR_AGENT / RECONCILING / BLOCKED
-stop → FINALIZING → COMPLETED / STOPPED / FAILED
+Legacy: DRAFT -> VALIDATING -> READY -> BASELINING -> RUNNING
+        RUNNING -> PLANNING -> IMPLEMENTING -> EXECUTING -> EVALUATING -> VERIFYING
+        -> DECIDING -> RECORDING -> RUNNING -> FINALIZING -> COMPLETED
+Builder: DRAFT -> SCOPING -> DESIGNING -> REVIEW_REQUIRED -> PREPARING -> VALIDATING
+         -> READY -> BASELINING -> RUNNING -> VERIFYING -> COMPLETED
+any non-terminal -> PAUSED / BLOCKED / STOPPED / CANCELLED
 ```
+
+Import jobs have their own persisted state machine, independent from the project
+state so a failed import never destroys an existing project:
+
+```text
+UPLOADED -> PARSING -> EXTRACTING -> SEMANTIC_ANALYZING -> MERGING -> VALIDATING
+         -> REVIEW_REQUIRED -> CONFIRMED
+any non-terminal -> PARTIAL_SUCCESS / BLOCKED / FAILED / CANCELLED
+```
+
+The Builder path is persisted in SQLite. `REVIEW_REQUIRED` is the only state in which
+`freeze_protocol()` is allowed; freeze stores the canonical protocol hash and an
+`evaluator_protocols` snapshot. `preflight_gate()` validates the frozen hash and the
+latest `preflight_runs` report before the legacy `start` action may move a Builder
+project to `BASELINING`. Legacy projects keep `creation_mode='legacy'` and bypass the
+new gate exactly as before.
 
 `set_project_state()` validates transitions; `PAUSING`/`STOPPED` are allowed from
 active states as safety overrides. Every transition emits a persisted event.
@@ -107,7 +135,13 @@ SQLite tables (TEXT ids, JSON payloads where appropriate):
 experiment_runs, experiment_results, decisions, findings, literature, harness_workers,
 harness_sessions, agent_tasks, task_attempts, leases, usage, budget_reservations,
 resource_samples, approvals, checkpoints, artifacts, events, audit_log,
-research_memory, chat_messages, meta`.
+research_memory, chat_messages, project_documents, planner_runs, evaluator_protocols,
+preflight_runs, import_jobs, import_spec_jobs, meta`.
+
+Schema version 4 adds `import_spec_jobs` (job state, progress, parsed protocol,
+field provenance, conflicts, missing-field resolution, review payload, semantic
+result, field decisions, diff, version). Existing projects are not rewritten;
+the migration is additive and idempotent.
 
 Key invariants:
 

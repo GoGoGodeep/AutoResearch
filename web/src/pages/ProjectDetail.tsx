@@ -1,11 +1,11 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { api, fmt, post, stateTone } from "../api";
+import { api, del, fmt, post, stateTone } from "../api";
 import { experimentName, findingKindLabel, findingStatusLabel, hypothesisStatusLabel, memoryKindLabel, phaseLabel, stateLabel } from "../i18n";
-import type { Experiment, Hypothesis, ProjectDetail } from "../types";
+import type { DocumentRow, Experiment, Hypothesis, PreflightCheck, ProjectDetail } from "../types";
 import { Icon } from "../components/Icon";
 import { Button, Card, CopyButton, DecisionPill, Empty, ErrorBox, Metric, Modal, Pill, ProgressBar, Spinner, StatePill, Tabs, useToast } from "../components/ui";
 import { Chart, usePalette } from "../components/Charts";
@@ -16,6 +16,7 @@ const MEMORY_KIND_LABELS: Record<string, string> = { semantic: "语义", failure
 
 const TABS = [
   { key: "overview", label: "总览" },
+  { key: "protocol", label: "研究协议" },
   { key: "hypotheses", label: "假设" },
   { key: "experiments", label: "实验" },
   { key: "graph", label: "图谱" },
@@ -24,6 +25,27 @@ const TABS = [
   { key: "report", label: "报告" },
   { key: "settings", label: "设置" },
 ];
+
+function primaryMetric(p: ProjectDetail): string {
+  return p.primary_metric || p.protocol?.research?.optimization?.primary_metric || "score";
+}
+
+function holdoutScore(p: ProjectDetail): number | null {
+  const holdout = p.final?.holdout || {};
+  const metric = primaryMetric(p);
+  return holdout.candidate_score
+    ?? holdout.candidate_metrics?.[metric]
+    ?? holdout.candidate?.macro_f1
+    ?? null;
+}
+
+function isGenericProject(p: ProjectDetail): boolean {
+  return p.config?.execution_adapter === "command";
+}
+
+function metricDirection(p: ProjectDetail): string {
+  return p.protocol?.research?.optimization?.direction || p.goal?.direction || "maximize";
+}
 
 export function ProjectDetailPage() {
   const { id = "" } = useParams();
@@ -44,6 +66,7 @@ export function ProjectDetailPage() {
   const artifacts = useQuery({ queryKey: ["artifacts", id], queryFn: () => api<any>(`/api/projects/${id}/artifacts`), enabled: Boolean(id && tab === "artifacts") });
   const graph = useQuery({ queryKey: ["graph", id], queryFn: () => api<any>(`/api/projects/${id}/graph`), enabled: Boolean(id && tab === "graph") });
   const report = useQuery({ queryKey: ["report", id], queryFn: () => api<any>(`/api/projects/${id}/report`), enabled: Boolean(id && tab === "report") });
+  const protocol = useQuery({ queryKey: ["protocol", id], queryFn: () => api<any>(`/api/projects/${id}/protocol`), enabled: Boolean(id && tab === "protocol") });
 
   const action = useMutation({
     mutationFn: (act: string) => post(`/api/projects/${id}/actions/${act}`),
@@ -58,20 +81,30 @@ export function ProjectDetailPage() {
   const hyps: Hypothesis[] = hypotheses.data?.hypotheses || [];
   const fnd = findings.data?.findings || [];
   const budget = p.budget_status;
+  const direction = metricDirection(p);
+  const relativeToBaseline = p.best_score != null && p.baseline?.score != null
+    ? (direction === "minimize" ? p.baseline.score - p.best_score : p.best_score - p.baseline.score)
+    : null;
 
   const setTab = (t: string) => setParams({ tab: t }, { replace: true });
 
-  const canStart = ["DRAFT", "READY", "BLOCKED"].includes(p.state);
+  const builderProject = Boolean(p.creation_mode && p.creation_mode !== "legacy");
+  const gate = p.preflight_gate || { ok: true, reason: "" };
+  const canStart = builderProject ? p.state === "READY" && gate.ok : ["DRAFT", "READY", "BLOCKED"].includes(p.state);
+  const canBuild = builderProject && !p.protocol_frozen_at && ["DRAFT", "SCOPING", "DESIGNING", "REVIEW_REQUIRED", "BLOCKED"].includes(p.state);
   const canPause = ["BASELINING", "RUNNING", "PLANNING", "EXECUTING", "EVALUATING", "VERIFYING", "DECIDING", "RECORDING", "WAITING_FOR_AGENT"].includes(p.state);
   const canResume = ["PAUSED", "BLOCKED"].includes(p.state);
-  const isTerminal = ["COMPLETED", "STOPPED", "FAILED"].includes(p.state);
+  const isTerminal = ["COMPLETED", "STOPPED", "FAILED", "CANCELLED"].includes(p.state);
 
   const control = (
     <div className="row gap wrap">
+      {builderProject && !gate.ok && <Pill tone="warn" >{gate.reason}</Pill>}
+      {canBuild && <Button icon="settings" onClick={() => navigate(`/projects/new/${p.id}`)}>继续构建</Button>}
       {canStart && <Button variant="primary" icon="play" loading={action.isPending} onClick={() => action.mutate("start")}>开始</Button>}
       {canPause && <Button icon="pause" loading={action.isPending} onClick={() => action.mutate("pause")}>暂停</Button>}
       {canResume && <Button variant="primary" icon="play" loading={action.isPending} onClick={() => action.mutate("resume")}>继续</Button>}
       {!isTerminal && <Button variant="danger" icon="stop" onClick={() => { if (confirm("停止本地派发？外部 Harness 任务可能继续运行。")) action.mutate("stop"); }}>停止</Button>}
+      {!isTerminal && <Button variant="ghost" icon="x" onClick={() => { if (confirm("取消研究？证据会保留，但项目进入 CANCELLED 终态。")) action.mutate("cancel"); }}>取消</Button>}
       <Button variant="ghost" icon="refresh" onClick={() => qc.invalidateQueries()}>刷新</Button>
     </div>
   );
@@ -90,7 +123,7 @@ export function ProjectDetailPage() {
           <p className="lede">{p.goal?.objective || p.description}</p>
           <div className="row gap wrap small muted">
             <span>ID <code>{p.id}</code></span>
-            <span>指标 <code>{p.goal?.primary_metric || "—"}</code></span>
+            <span>指标 <code>{primaryMetric(p)}</code></span>
             <span>创建于 {fmt.time(p.created_at)}</span>
           </div>
         </div>
@@ -100,8 +133,8 @@ export function ProjectDetailPage() {
       <div className="project-scorebar">
         <div><span>基线</span><strong className="mono">{fmt.score(p.baseline?.score)}</strong></div>
         <div><span>最佳开发集</span><strong className="mono accent">{fmt.score(p.best_score)}</strong></div>
-        <div><span>相对基线</span><strong className={`mono ${p.best_score && p.baseline?.score ? (p.best_score > p.baseline.score ? "pos" : "neg") : ""}`}>{p.best_score != null && p.baseline?.score != null ? `${p.best_score >= p.baseline.score ? "+" : ""}${fmt.score(p.best_score - p.baseline.score)}` : "—"}</strong></div>
-        <div><span>留出验证</span><strong className="mono">{fmt.score(p.final?.holdout?.candidate?.macro_f1)}</strong></div>
+        <div><span>相对基线</span><strong className={`mono ${relativeToBaseline != null ? (relativeToBaseline > 0 ? "pos" : relativeToBaseline < 0 ? "neg" : "") : ""}`}>{relativeToBaseline != null ? `${relativeToBaseline >= 0 ? "+" : ""}${fmt.score(relativeToBaseline)}` : "—"}</strong></div>
+        <div><span>留出验证</span><strong className="mono">{fmt.score(holdoutScore(p))}</strong></div>
         <div><span>实验数</span><strong className="mono">{budget.experiments_used} / {budget.limits.max_experiments}</strong></div>
         <div className="scorebar-progress"><ProgressBar value={budget.experiments_used} max={budget.limits.max_experiments} /></div>
       </div>
@@ -112,6 +145,7 @@ export function ProjectDetailPage() {
       }))} active={tab} onChange={setTab} />
 
       {tab === "overview" && <OverviewTab p={p} exps={exps} findings={fnd} palette={palette} onExp={setSelectedExp} />}
+      {tab === "protocol" && <ProtocolTab p={p} q={protocol} onOpenBuilder={() => navigate(`/projects/new/${p.id}`)} onRefresh={() => { protocol.refetch(); qc.invalidateQueries(); }} />}
       {tab === "hypotheses" && <HypothesesTab hyps={hyps} />}
       {tab === "experiments" && <ExperimentsTab exps={exps} onSelect={setSelectedExp} />}
       {tab === "graph" && (
@@ -125,12 +159,34 @@ export function ProjectDetailPage() {
       {tab === "memory" && <MemoryTab memory={memory.data?.memory || []} literature={memory.data?.literature || []} findings={fnd} />}
       {tab === "artifacts" && <ArtifactsTab artifacts={artifacts.data?.artifacts || []} />}
       {tab === "report" && <ReportTab report={report} onRefresh={() => report.refetch()} />}
-      {tab === "settings" && <SettingsTab p={p} onBudget={() => setBudgetOpen(true)} onArchive={() => {
-        if (confirm("Archive this project? It will be hidden from the default portfolio.")) post(`/api/projects/${id}/actions/archive`).then(() => { toast.push("Archived", "ok"); qc.invalidateQueries(); navigate("/projects"); });
+      {tab === "settings" && <SettingsTab p={p} onBudget={() => setBudgetOpen(true)} onDelete={() => {
+        if (!confirm(`删除研究项目「${p.name}」？\n\n项目将移入回收站，实验、证据和文档不会被永久删除，可在回收站恢复。`)) return;
+        del(`/api/projects/${id}`).then(() => {
+          toast.push("项目已移入回收站", "ok");
+          qc.invalidateQueries();
+          navigate("/projects");
+        }).catch((e) => toast.push(e instanceof Error ? e.message : String(e), "bad"));
       }} />}
 
       {selectedExp && <ExperimentModal id={selectedExp} onClose={() => setSelectedExp(null)} />}
       {budgetOpen && <BudgetModal p={p} onClose={() => setBudgetOpen(false)} onDone={() => { setBudgetOpen(false); qc.invalidateQueries(); }} />}
+    </div>
+  );
+}
+
+function BaselineMetricList({ baseline }: { baseline: Record<string, any> }) {
+  const entries = Object.entries(baseline?.metrics || {});
+  if (!entries.length) {
+    return <Empty title="尚未测量基线" hint="启动项目后会计算受保护的基线。" icon="layers" />;
+  }
+  return (
+    <div className="kv-list">
+      {entries.map(([key, value]) => (
+        <div className="kv" key={key}>
+          <span>{key}</span>
+          <strong className="mono">{typeof value === "number" ? fmt.score(value) : String(value)}</strong>
+        </div>
+      ))}
     </div>
   );
 }
@@ -140,10 +196,20 @@ function OverviewTab({ p, exps, findings, palette, onExp }:
   const asc = [...exps].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const baseline = p.baseline?.score;
   const best = p.best_score;
-  const improves = exps.filter((e) => e.candidate_score != null).map((e) => e.candidate_score!);
+  const metric = primaryMetric(p);
+  const generic = isGenericProject(p);
+  const direction = metricDirection(p);
+  const improvement = best != null && baseline != null
+    ? (direction === "minimize" ? baseline - best : best - baseline)
+    : null;
+  const baselineLatency = p.baseline?.latency_ms ?? p.baseline?.metrics?.latency_ms;
   const bestPath: number[] = [];
-  let cur = baseline || 0;
-  asc.forEach((e) => { if ((e.candidate_score || 0) > cur) cur = e.candidate_score!; bestPath.push(cur); });
+  let cur = baseline ?? (direction === "minimize" ? Number.POSITIVE_INFINITY : 0);
+  asc.forEach((e) => {
+    if (e.candidate_score == null) return;
+    if (direction === "minimize" ? e.candidate_score < cur : e.candidate_score > cur) cur = e.candidate_score;
+    bestPath.push(cur);
+  });
 
   const chartOption = useMemo(() => ({
     backgroundColor: "transparent",
@@ -175,18 +241,18 @@ function OverviewTab({ p, exps, findings, palette, onExp }:
       <div className="metric-grid compact">
         <Metric label="基线开发集" value={fmt.score(baseline)} sub={p.baseline?.dataset?.name || "—"} icon="layers" />
         <Metric label="最佳开发集" value={fmt.score(best)} tone="teal" sub={`${exps.filter((e) => e.decision?.startsWith("accept")).length} 个接受`} icon="zap" />
-        <Metric label="提升幅度" value={best != null && baseline != null ? `${best >= baseline ? "+" : ""}${fmt.score(best - baseline)}` : "—"} tone={best != null && baseline != null && best > baseline ? "teal" : ""} sub="macro-F1 绝对提升" icon="activity" />
+        <Metric label="提升幅度" value={improvement != null ? `${improvement >= 0 ? "+" : ""}${fmt.score(improvement)}` : "—"} tone={improvement != null && improvement > 0 ? "teal" : ""} sub={`${metric} 绝对提升`} icon="activity" />
         <Metric label="留出验证" value={p.final?.holdout?.verified ? fmt.score(p.verified_score) : "—"} sub={p.final?.holdout?.verified ? "冻结后验证一次" : "冻结前不公开"} icon="shield" />
-        <Metric label="任务" value={p.counts.open_tasks} sub={`已使用 ${p.budget_status.agent_tasks_used} 个智能体任务`} icon="agents" />
-        <Metric label="延迟" value={p.baseline?.latency_ms != null ? `${Number(p.baseline.latency_ms).toFixed(3)}ms` : "—"} sub={(p.config?.evaluation?.constraints?.max_latency_ms || 5) + "ms 硬约束"} icon="clock" />
+        <Metric label="开放任务" value={p.counts.open_tasks} sub={`累计 ${p.budget_status.agent_tasks_used} 个智能体任务`} icon="agents" />
+        <Metric label="延迟" value={baselineLatency != null ? `${Number(baselineLatency).toFixed(3)}ms` : "—"} sub={generic ? "项目自带评估器指标" : (p.config?.evaluation?.constraints?.max_latency_ms || 5) + "ms 硬约束"} icon="clock" />
       </div>
 
       <div className="grid two-one">
-        <Card title="开发集轨迹" subtitle="固定评估器 · 配对自助法 · 每个点均为真实测量">
+        <Card title="开发集轨迹" subtitle={generic ? "项目自带确定性评估器 · 每个点均为真实测量" : "固定评估器 · 配对自助法 · 每个点均为真实测量"}>
           {asc.length ? <Chart option={chartOption} height={300} /> : <Empty title="还没有实验" hint="启动项目后会测量基线与首批候选。" icon="experiments" />}
         </Card>
-        <Card title="基线分类 F1" subtitle="失败主要集中在哪些类别">
-          {perClass.length ? <Chart option={perClassOption} height={300} /> : <Empty title="尚未测量基线" hint="启动项目后会计算受保护的基线。" icon="layers" />}
+        <Card title={perClass.length ? "基线分类 F1" : "基线指标"} subtitle={perClass.length ? "失败主要集中在哪些类别" : "项目自带评估器的真实基线输出"}>
+          {perClass.length ? <Chart option={perClassOption} height={300} /> : <BaselineMetricList baseline={p.baseline} />}
         </Card>
       </div>
 
@@ -387,7 +453,7 @@ function ReportTab({ report, onRefresh }: { report: any; onRefresh: () => void }
   );
 }
 
-function SettingsTab({ p, onBudget, onArchive }: { p: ProjectDetail; onBudget: () => void; onArchive: () => void }) {
+function SettingsTab({ p, onBudget, onDelete }: { p: ProjectDetail; onBudget: () => void; onDelete: () => void }) {
   return (
     <div className="grid two">
       <Card title="研究配置" subtitle="启动后冻结；修改需要新项目或审批">
@@ -403,7 +469,7 @@ function SettingsTab({ p, onBudget, onArchive }: { p: ProjectDetail; onBudget: (
             <div className="kv"><span>付费成本</span><strong>${p.budget_status.cost_usd}</strong></div>
           </div>
           <div className="row gap mt12"><Button icon="settings" onClick={onBudget}>调整预算</Button>
-            {["COMPLETED", "STOPPED", "FAILED", "BLOCKED"].includes(p.state) && <Button variant="danger" icon="trash" onClick={onArchive}>归档</Button>}</div>
+            {["COMPLETED", "STOPPED", "FAILED", "BLOCKED", "DRAFT", "DESIGNING", "REVIEW_REQUIRED", "READY"].includes(p.state) && <Button variant="danger" icon="trash" onClick={onDelete}>删除项目</Button>}</div>
         </Card>
         <Card title="保护状态" subtitle="评估器与留出集不在候选可触及范围内">
           <div className="kv-list">
@@ -414,6 +480,207 @@ function SettingsTab({ p, onBudget, onArchive }: { p: ProjectDetail; onBudget: (
           </div>
         </Card>
       </div>
+    </div>
+  );
+}
+
+
+const CHECK_TONE: Record<string, "ok" | "warn" | "bad" | "muted"> = { pass: "ok", warn: "warn", fail: "bad", skip: "muted" };
+
+function DocumentCard({ pid, doc, frozen, onRefresh }: { pid: string; doc: DocumentRow; frozen: boolean; onRefresh: () => void }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [content, setContent] = useState(doc.content);
+  const [saving, setSaving] = useState(false);
+  const [versions, setVersions] = useState<any[]>([]);
+  const editable = !frozen && doc.doc_type !== "source" && !doc.doc_type.startsWith("source/");
+  const structured = doc.structured;
+  const toggle = async () => {
+    if (!open) {
+      try {
+        const res = await api<any>(`/api/projects/${pid}/documents/detail?doc_type=${encodeURIComponent(doc.doc_type)}`);
+        setVersions(res.versions || []);
+      } catch { /* preview remains available */ }
+    }
+    setOpen(!open);
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api(`/api/projects/${pid}/documents`, { method: "PUT", body: JSON.stringify({ doc_type: doc.doc_type, content }) });
+      toast.push(structured ? "文档已同步到研究协议并重新生成工件" : "文档版本已保存", "ok");
+      onRefresh();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "保存失败", "bad");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const download = () => {
+    const blob = new Blob([doc.content], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = doc.doc_type.replaceAll("/", "_");
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <div className={`doc-card ${doc.structured ? "structured" : ""}`}>
+      <div className="doc-head">
+        <div>
+          <div className="row gap wrap">
+            <strong>{doc.title}</strong>
+            <Pill tone="muted">v{doc.version}</Pill>
+            {doc.structured && <Pill tone="info">结构化</Pill>}
+            <Pill tone={doc.source === "user" ? "warn" : "muted"}>{doc.source}</Pill>
+          </div>
+          <div className="muted tiny mono">{doc.sha256.slice(0, 20)}… · {fmt.time(doc.updated_at)}</div>
+        </div>
+        <div className="row gap">
+          <button className="btn btn-ghost btn-sm" onClick={toggle}>{open ? "收起" : "预览"}</button>
+          <button className="btn btn-ghost btn-sm" onClick={download}><Icon name="download" size={14} /></button>
+        </div>
+      </div>
+      {open && (
+        <div className="doc-body">
+          {editable ? (
+            <>
+              <textarea className="doc-editor" rows={12} value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} />
+              <div className="row between wrap gap">
+                <span className="muted tiny">{structured ? "保存会解析该文档并同步回数据库，然后重新生成全部工件。" : "保存为新版本；不改变研究协议。"}</span>
+                <button className="btn btn-primary btn-sm" disabled={saving || content === doc.content} onClick={save}>
+                  {saving ? <span className="spin small" /> : <Icon name="check" size={14} />} 保存新版本
+                </button>
+              </div>
+            </>
+          ) : (
+            <pre className="doc-preview">{doc.content.slice(0, 12000)}{doc.content.length > 12000 ? "\n…（已截断预览，下载查看完整内容）" : ""}</pre>
+          )}
+          {!!versions.length && (
+            <div className="doc-versions">
+              <span className="muted small">历史版本：</span>
+              {versions.slice(0, 8).map((v) => <span key={v.id} className="chip">v{v.version} · {v.source} · {fmt.time(v.created_at)}</span>)}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProtocolTab({ p, q, onOpenBuilder, onRefresh }: { p: ProjectDetail; q: any; onOpenBuilder: () => void; onRefresh: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (q.isLoading) return <Spinner label="正在加载研究协议" />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  const d = q.data;
+  if (d.creation_mode === "legacy" || !d.protocol?.schema_version) {
+    return <Card title="研究协议" subtitle="旧版项目"><Empty title="旧版项目没有 Research Protocol" hint="该项目由旧版创建流程创建，保留原有目标与实验闭环。新项目请使用 Research Project Builder。" icon="projects" /></Card>;
+  }
+  const protocol = d.protocol;
+  const resources = d.resources;
+  const validation = d.validation;
+  const preflight = d.preflight || {};
+  const docs: DocumentRow[] = d.documents?.documents || [];
+  const frozen = Boolean(d.protocol_frozen_at);
+  const checks: PreflightCheck[] = preflight.checks || [];
+  const runPreflight = async () => {
+    setBusy(true);
+    try {
+      const res = await post<any>(`/api/projects/${p.id}/preflight`);
+      toast.push(res.report?.passed ? "预检通过" : "预检未通过，项目保持阻塞", res.report?.passed ? "ok" : "bad");
+      q.refetch();
+      onRefresh();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "预检失败", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="tab-body stack">
+      <div className="grid two-one">
+        <Card title="研究协议" subtitle={`${protocol.research_type} · ${protocol.provenance?.planner || "not_generated"}`}
+          action={<div className="row gap">
+            {!frozen && <Button size="sm" icon="settings" onClick={onOpenBuilder}>继续构建</Button>}
+            {frozen && <Button size="sm" icon="refresh" loading={busy} onClick={runPreflight}>重新预检</Button>}
+          </div>}>
+          <div className="kv-list">
+            <div className="kv"><span>研究问题</span><strong>{protocol.definition.question || "—"}</strong></div>
+            <div className="kv"><span>研究目标</span><span>{(protocol.definition.objectives || []).join("；") || "—"}</span></div>
+            <div className="kv"><span>Planner</span><strong>{protocol.provenance?.planner || "not_generated"} · {protocol.provenance?.provider || "local"}</strong></div>
+            <div className="kv"><span>Planner Run</span><strong className="mono small">{protocol.provenance?.planner_run_id || "—"}</strong></div>
+            <div className="kv"><span>协议版本</span><strong>v{d.protocol_version || 0} {frozen ? "· 已冻结" : "· 草案"}</strong></div>
+            <div className="kv"><span>协议哈希</span><strong className="mono small">{(d.protocol_hash || "—").slice(0, 24)}</strong></div>
+            <div className="kv"><span>冻结时间</span><span>{d.protocol_frozen_at ? fmt.time(d.protocol_frozen_at) : "—"}</span></div>
+            <div className="kv"><span>Preflight</span><Pill tone={preflight.passed ? "ok" : "warn"}>{preflight.passed ? "通过" : preflight.generated_at ? "未通过" : "未运行"}</Pill></div>
+          </div>
+          {!!validation?.errors?.length && <div className="notice bad"><Icon name="alert" size={15} /><div>{validation.errors.slice(0, 4).map((x: any) => `${x.path}: ${x.message}`).join("；")}</div></div>}
+          {!!validation?.warnings?.length && <div className="notice warn"><Icon name="alert" size={15} /><div>{validation.warnings.slice(0, 4).map((x: any) => x.message).join("；")}</div></div>}
+        </Card>
+        <Card title="数据与执行" subtitle="Baseline / Evaluator / 资源">
+          <div className="kv-list">
+            <div className="kv"><span>数据集</span><strong>{protocol.research.dataset.name || "—"} · {protocol.research.dataset.kind}</strong></div>
+            <div className="kv"><span>SHA-256</span><strong className="mono tiny">{(protocol.research.dataset.sha256 || "—").slice(0, 24)}</strong></div>
+            <div className="kv"><span>Baseline</span><strong>{protocol.research.baseline.name || "—"} · {protocol.research.baseline.kind}</strong></div>
+            <div className="kv"><span>Evaluator</span><strong>{protocol.research.evaluation.evaluator.kind}</strong></div>
+            <div className="kv"><span>评估模式</span><strong>{protocol.research.evaluation.mode}</strong></div>
+            <div className="kv"><span>执行方式</span><strong>{resources.execution_profile}</strong></div>
+            <div className="kv"><span>实验预算</span><strong>{resources.experiment_budget} · 任务 {resources.task_budget}</strong></div>
+            <div className="kv"><span>GPU 预算</span><strong>{resources.gpu_budget_mib} MiB</strong></div>
+          </div>
+        </Card>
+      </div>
+
+      <Card title="评估指标" subtitle="研究开始后该配置只读；研究 Agent 无法访问写入接口。">
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>指标</th><th>角色</th><th>方向</th><th>权重</th><th>值域</th><th>最小改进</th><th>硬约束</th><th>统计方法</th></tr></thead>
+            <tbody>
+              {(protocol.research.evaluation.metrics || []).map((m: any, i: number) => (
+                <tr key={i}>
+                  <td className="strong">{m.name}<div className="muted tiny">{m.description}</div></td>
+                  <td><Pill tone={m.role === "primary" ? "info" : "muted"}>{m.role}</Pill></td>
+                  <td>{m.direction}</td>
+                  <td className="mono">{m.weight}</td>
+                  <td className="mono">{String(m.range?.[0])}..{String(m.range?.[1])}</td>
+                  <td className="mono">{m.minimum_improvement} {m.improvement_type}</td>
+                  <td>{m.hard_constraint ? `${m.constraint?.op || ""} ${m.constraint?.value ?? ""}` : "—"}</td>
+                  <td className="mono">{m.statistical_method}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Preflight Check" subtitle="最近一次真实预检；失败项会阻止正式启动。"
+        action={frozen ? <Button size="sm" icon="refresh" loading={busy} onClick={runPreflight}>重新运行</Button> : null}>
+        {checks.length ? (
+          <>
+            <div className="preflight-summary">
+              <Pill tone={preflight.passed ? "ok" : "bad"}>{preflight.passed ? "通过" : "未通过"}</Pill>
+              <span className="muted small">{preflight.generated_at ? fmt.time(preflight.generated_at) : ""}</span>
+              <span className="muted small">· {preflight.summary?.pass || 0} 通过 / {preflight.summary?.warn || 0} 警告 / {preflight.summary?.fail || 0} 失败</span>
+            </div>
+            <div className="check-list">
+              {checks.map((c) => (
+                <div key={c.id} className={`check-row status-${c.status}`}>
+                  <span className={`check-icon ${c.status}`}><Icon name={c.status === "pass" ? "check" : c.status === "fail" ? "x" : "alert"} size={14} /></span>
+                  <div className="check-body">
+                    <div className="row between wrap gap"><strong>{c.label}</strong><Pill tone={CHECK_TONE[c.status] || "muted"}>{c.status}</Pill></div>
+                    <p>{c.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : <Empty title="尚未运行预检" hint="协议冻结后将执行数据、基线、评估器、GPU、预算与权限检查。" icon="shield" />}
+      </Card>
+
+      <Card title="研究工件" subtitle={`${docs.length} 个最新版本；结构化文档保存后会同步回研究协议。`}>
+        {docs.length ? <div className="doc-grid">{docs.map((doc) => <DocumentCard key={doc.doc_type} pid={p.id} doc={doc} frozen={frozen} onRefresh={onRefresh} />)}</div> : <Empty title="尚未生成工件" hint="冻结协议并完成研究准备后会生成 9 类工件。" icon="file" />}
+      </Card>
     </div>
   );
 }
@@ -526,6 +793,7 @@ function BudgetModal({ p, onClose, onDone }: { p: ProjectDetail; onClose: () => 
     </Modal>
   );
 }
+
 
 
 

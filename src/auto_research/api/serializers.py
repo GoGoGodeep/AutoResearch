@@ -82,10 +82,16 @@ def project_summary(p: dict[str, Any]) -> dict[str, Any]:
         "id": pid,
         "name": p["name"],
         "description": p["description"],
-        "state": p["state"],
+"state": p["state"],
         "phase": p["phase"],
+        "research_type": p.get("research_type") or "algorithm_optimization",
+        "creation_mode": p.get("creation_mode") or "legacy",
+        "protocol_frozen": bool(p.get("protocol_frozen_at")),
+        "protocol_version": p.get("protocol_version") or 0,
+        "preflight_passed": bool((json_load(p.get("preflight_json"), {}) or {}).get("passed")),
         "goal": goal.get("objective", ""),
         "primary_metric": goal.get("primary_metric", (json_load(p.get("config_json"), {}).get("evaluation") or {}).get("primary_metric")),
+    "direction": goal.get("direction") or (json_load(p.get("config_json"), {}).get("evaluation") or {}).get("direction") or "maximize",
         "best_score": p["best_score"],
         "verified_score": p["verified_score"],
         "baseline_score": baseline.get("score"),
@@ -94,8 +100,9 @@ def project_summary(p: dict[str, Any]) -> dict[str, Any]:
         "created_at": p["created_at"],
         "updated_at": p["updated_at"],
         "last_event_at": last_event["ts"] if last_event else p["updated_at"],
-        "error": p.get("error"),
+"error": p.get("error"),
         "control": p.get("control"),
+        "archived": bool(p.get("archived")),
     }
 
 
@@ -211,12 +218,16 @@ def overview() -> dict[str, Any]:
            LEFT JOIN experiment_results res ON res.run_id=r.id
            LEFT JOIN decisions d ON d.experiment_id=pl.id
            WHERE pl.status='completed' ORDER BY pl.created_at ASC LIMIT 200"""
-    )
+)
     best_series = []
     best = None
+    direction = str((active or {}).get("direction") or "maximize")
     for e in exp_series:
         if e.get("candidate_score") is not None:
-            best = max(best or 0, e["candidate_score"])
+            if direction == "minimize":
+                best = min(best if best is not None else float("inf"), e["candidate_score"])
+            else:
+                best = max(best or 0, e["candidate_score"])
             best_series.append({"ts": e["ts"], "best": round(best, 4), "score": e["candidate_score"]})
     tasks_by_state = {t["state"]: t["n"] for t in tasks}
     return {

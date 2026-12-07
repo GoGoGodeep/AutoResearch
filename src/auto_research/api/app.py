@@ -15,8 +15,11 @@ from ..config import get_settings
 from ..db import init_db
 from ..harness.discovery import discover_all
 from .routes_auth import router as auth_router
+from .routes_builder import router as builder_router
+from .routes_import import router as import_router
 from .routes_ops import router as ops_router
 from .routes_projects import router as projects_router
+from .routes_quickstart import router as quickstart_router
 from ..bridge.http_bridge import router as bridge_router
 
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
@@ -74,9 +77,12 @@ def create_app() -> FastAPI:
         yield
 
     app = FastAPI(title="Auto Research Lab", version="0.1.0", docs_url="/api/docs",
-                  openapi_url="/api/openapi.json", lifespan=lifespan)
+openapi_url="/api/openapi.json", lifespan=lifespan)
     app.include_router(auth_router)
     app.include_router(projects_router)
+    app.include_router(builder_router)
+    app.include_router(import_router)
+    app.include_router(quickstart_router)
     app.include_router(ops_router)
     app.include_router(bridge_router)
 

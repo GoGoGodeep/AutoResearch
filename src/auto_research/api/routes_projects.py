@@ -11,6 +11,9 @@ from .. import budget, db
 from ..artifacts import put_json
 from ..config import new_id, now_iso
 from ..events import audit, emit
+from ..budget import budget_status
+from ..events import audit, emit
+from ..research.preflight import preflight_gate
 from ..research.reporting import generate_report
 from ..state import set_project_state
 from .deps import admin_auth, client_ip, csrf_protect, current_auth, project_or_404, worker_online
@@ -139,7 +142,8 @@ async def project_detail(pid: str, request: Request) -> dict[str, Any]:
         **{k: p[k] for k in (
             "id", "name", "description", "state", "phase", "created_at", "updated_at", "started_at",
             "stopped_at", "error", "control", "worker_note", "best_score", "verified_score",
-            "best_experiment_id", "archived",
+            "best_experiment_id", "archived", "research_type", "creation_mode", "protocol_frozen_at",
+            "protocol_hash", "protocol_version", "workspace_ref",
         )},
         "goal": db.json_load(p["goal_json"], {}),
         "config": db.json_load(p["config_json"], {}),
@@ -147,6 +151,10 @@ async def project_detail(pid: str, request: Request) -> dict[str, Any]:
         "routing": db.json_load(p["routing_json"], {}),
         "baseline": db.json_load(p["baseline_json"], {}),
         "final": db.json_load(p["final_json"], {}),
+        "protocol": db.json_load(p["protocol_json"], {}),
+        "resources": db.json_load(p["resources_json"], {}),
+        "preflight": db.json_load(p["preflight_json"], {}),
+        "builder": db.json_load(p["builder_json"], {}),
         "branch": branch,
         "budget_status": budget.budget_status(p),
         "worker_online": worker_online(),
@@ -155,6 +163,7 @@ async def project_detail(pid: str, request: Request) -> dict[str, Any]:
         "holdout_verified": project_summary(p)["holdout_verified"],
         "primary_metric": project_summary(p)["primary_metric"],
         "last_event_at": project_summary(p)["last_event_at"],
+        "preflight_gate": dict(zip(("ok", "reason"), preflight_gate(p))),
     }
     if data["final"].get("report"):
         data["report_available"] = True
@@ -166,7 +175,11 @@ async def patch_project(pid: str, body: ProjectPatch, request: Request) -> dict[
     user = await admin_auth(request)
     await csrf_protect(request, user)
     p = project_or_404(pid)
-    if p["state"] in {"BASELINING", "RUNNING", "PLANNING", "EXECUTING", "EVALUATING", "VERIFYING", "DECIDING", "RECORDING", "FINALIZING"}:
+    if p["state"] in {
+        "SCOPING", "DESIGNING", "REVIEW_REQUIRED", "PREPARING", "VALIDATING",
+        "BASELINING", "RUNNING", "PLANNING", "EXECUTING", "EVALUATING", "VERIFYING",
+        "DECIDING", "RECORDING", "FINALIZING",
+    }:
         raise HTTPException(status_code=409, detail="project is active; pause it before editing")
     updates, params = [], []
     if body.name:
@@ -187,6 +200,61 @@ async def patch_project(pid: str, body: ProjectPatch, request: Request) -> dict[
     return {"project": project_summary(project_or_404(pid))}
 
 
+@router.delete("/projects/{pid}")
+async def delete_project(pid: str, request: Request) -> dict[str, Any]:
+    """Soft-delete a project into the recycle bin.
+
+    Evidence, experiments and documents are preserved; the row is only marked
+    archived so it disappears from the default portfolio and can be restored.
+    """
+    user = await admin_auth(request)
+    await csrf_protect(request, user)
+    p = project_or_404(pid)
+    if p.get("archived"):
+        return {"deleted": True, "recoverable": True, "project": project_summary(p)}
+    active = {
+        "BASELINING", "RUNNING", "PAUSED", "PAUSING", "RESUMING", "PLANNING",
+        "WAITING_FOR_AGENT", "IMPLEMENTING", "EXECUTING", "EVALUATING",
+        "VERIFYING", "DECIDING", "RECORDING",
+    }
+    if p["state"] in active:
+        raise HTTPException(
+            status_code=409,
+            detail="运行中的项目不能直接删除；请先停止或取消研究，再移入回收站",
+        )
+    now = now_iso()
+    with db.tx() as conn:
+        conn.execute("UPDATE projects SET archived=1, updated_at=? WHERE id=?", (now, pid))
+        from ..events import emit_on
+
+        emit_on(conn, "PROJECT_DELETED", project_id=pid, payload={
+            "by": user["username"], "recoverable": True, "mode": "recycle_bin",
+        })
+    audit("project_delete", user["user_id"], pid, {"recoverable": True}, client_ip(request))
+    return {
+        "deleted": True,
+        "recoverable": True,
+        "project": project_summary(project_or_404(pid)),
+    }
+
+
+@router.post("/projects/{pid}/restore")
+async def restore_project(pid: str, request: Request) -> dict[str, Any]:
+    user = await admin_auth(request)
+    await csrf_protect(request, user)
+    p = project_or_404(pid)
+    if not p.get("archived"):
+        return {"restored": False, "project": project_summary(p)}
+    now = now_iso()
+    with db.tx() as conn:
+        conn.execute("UPDATE projects SET archived=0, updated_at=? WHERE id=?", (now, pid))
+        from ..events import emit_on
+
+        emit_on(conn, "PROJECT_RESTORED", project_id=pid, payload={"by": user["username"]})
+    audit("project_restore", user["user_id"], pid, {}, client_ip(request))
+    return {"restored": True, "project": project_summary(project_or_404(pid))}
+
+
 @router.post("/projects/{pid}/actions/{action}")
 async def project_action(pid: str, action: str, request: Request) -> dict[str, Any]:
     user = await admin_auth(request)
@@ -197,8 +265,20 @@ async def project_action(pid: str, action: str, request: Request) -> dict[str, A
         if p["state"] not in {"DRAFT", "READY", "BLOCKED"}:
             raise HTTPException(status_code=409, detail=f"cannot start from {p['state']}")
         cfg = db.json_load(p["config_json"], {})
-        if cfg.get("demo") != "rule_router":
-            raise HTTPException(status_code=409, detail="该项目需要已验证 Harness；当前仅支持确定性 CPU Demo 自动运行")
+        is_builder_project = (p.get("creation_mode") or "legacy") != "legacy" or bool(p.get("protocol_frozen_at"))
+        if is_builder_project:
+            ok, reason = preflight_gate(p)
+            if not ok:
+                raise HTTPException(status_code=409, detail=f"预检未通过，不能启动正式研究：{reason}")
+            if p["state"] != "READY":
+                raise HTTPException(status_code=409, detail=f"项目尚未就绪（{p['state']}）；请先完成研究准备与预检")
+            if cfg.get("demo") != "rule_router" and cfg.get("execution_adapter") != "command":
+                raise HTTPException(
+                    status_code=409,
+                    detail="该协议使用非内置 Evaluator，且没有可用的通用执行器。请配置已验证 Harness 执行器后再启动",
+                )
+        if cfg.get("demo") != "rule_router" and cfg.get("execution_adapter") != "command":
+            raise HTTPException(status_code=409, detail="该项目需要已验证 Harness 或通用执行器；当前无法自动运行")
         bstat = budget.budget_status(p)
         if int(bstat["limits"]["max_experiments"]) < 1:
             raise HTTPException(status_code=400, detail="max_experiments must be >= 1")
@@ -229,7 +309,7 @@ async def project_action(pid: str, action: str, request: Request) -> dict[str, A
             set_project_state(conn, pid, "RESUMING", phase="resume_pending")
         audit("project_resume", user["user_id"], pid, {}, client_ip(request))
     elif action == "stop":
-        if p["state"] in {"COMPLETED", "STOPPED", "FAILED"}:
+        if p["state"] in {"COMPLETED", "STOPPED", "FAILED", "CANCELLED"}:
             return {"project": project_summary(p)}
         with db.tx() as conn:
             conn.execute("UPDATE projects SET control='stop', updated_at=? WHERE id=?", (now, pid))
@@ -239,6 +319,21 @@ async def project_action(pid: str, action: str, request: Request) -> dict[str, A
         audit("project_stop", user["user_id"], pid, {}, client_ip(request))
         emit("SYSTEM_WARNING", project_id=pid, severity="warning",
              payload={"message": "stop requested; external harness tasks may continue"})
+    elif action == "cancel":
+        if p["state"] in {"COMPLETED", "STOPPED", "FAILED", "CANCELLED"}:
+            return {"project": project_summary(p)}
+        with db.tx() as conn:
+            set_project_state(conn, pid, "CANCELLED", phase="cancelled_by_user", reason="user cancelled")
+            conn.execute("UPDATE projects SET control='', stopped_at=?, updated_at=? WHERE id=?", (now, now, pid))
+            conn.execute(
+                "UPDATE agent_tasks SET state='CANCELLED', updated_at=? WHERE project_id=? AND state IN ('QUEUED','CLAIMED','RUNNING','WAITING_FOR_HARNESS')",
+                (now, pid),
+            )
+            conn.execute("UPDATE leases SET active=0 WHERE active=1 AND task_id IN (SELECT id FROM agent_tasks WHERE project_id=?)", (pid,))
+            from ..events import emit_on
+
+            emit_on(conn, "RESEARCH_CANCELLED", project_id=pid, payload={"by": user["username"]})
+        audit("project_cancel", user["user_id"], pid, {}, client_ip(request))
     elif action == "archive":
         if p["state"] not in {"COMPLETED", "STOPPED", "FAILED", "BLOCKED", "READY", "DRAFT"}:
             raise HTTPException(status_code=409, detail="only inactive projects can be archived")

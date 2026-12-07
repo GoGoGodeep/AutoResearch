@@ -1,6 +1,10 @@
 ﻿const STATE_LABELS: Record<string, string> = {
   DRAFT: "草稿",
-  VALIDATING: "校验中",
+  SCOPING: "问题界定",
+  DESIGNING: "协议设计",
+  REVIEW_REQUIRED: "待协议审核",
+  PREPARING: "研究准备",
+  VALIDATING: "预检验证",
   READY: "就绪",
   BASELINING: "基线测量",
   RUNNING: "运行中",
@@ -61,6 +65,16 @@ const PHASE_LABELS: Record<string, string> = {
   harness_required: "需要已验证 Harness",
   worker_error: "工作进程错误",
   baseline_failed: "基线测量失败",
+  builder_draft: "创建草稿",
+  scoping: "问题界定",
+  protocol_drafted: "协议草案",
+  protocol_review: "协议审核",
+  protocol_frozen: "协议已冻结",
+  preparing_artifacts: "准备研究工件",
+  preflight: "运行预检",
+  preflight_passed: "预检通过",
+  preflight_blocked: "预检阻塞",
+  imported_protocol: "导入协议",
 };
 
 const DECISION_LABELS: Record<string, string> = {
@@ -79,6 +93,7 @@ const ROLE_LABELS: Record<string, string> = {
   critic: "独立评审",
   report_writer: "报告撰写",
   prompt_optimizer: "Prompt 优化",
+  research_planner: "研究规划",
   worker_selftest: "连通性自检",
 };
 
@@ -138,6 +153,23 @@ const EVENT_LABELS: Record<string, string> = {
   PROJECT_COMPLETED: "项目完成",
   PROJECT_STOPPED: "项目停止",
   PROJECT_FAILED: "项目失败",
+  PROJECT_DRAFT_SAVED: "草稿已保存",
+  PLANNER_PLAN_GENERATED: "研究方案已生成",
+  PLANNER_TASK_QUEUED: "规划任务已提交 Harness",
+  PLANNER_BLOCKED: "规划通道不可用",
+  PLANNER_PLAN_APPLIED: "研究方案已应用",
+  PROTOCOL_REVIEW_SUBMITTED: "协议已提交审核",
+  PROTOCOL_FROZEN: "研究协议已冻结",
+  PREFLIGHT_COMPLETED: "预检完成",
+  PREPARATION_STARTED: "研究准备开始",
+  PREPARATION_BASELINE_MEASURED: "准备阶段基线已测量",
+  PREPARATION_COMPLETED: "研究准备完成",
+  PREPARATION_BLOCKED: "研究准备被阻塞",
+  RESEARCH_DOCUMENTS_GENERATED: "研究工件已生成",
+  RESEARCH_DOCUMENT_EDITED: "研究工件已编辑",
+  RESEARCH_DOCUMENT_SYNCED: "研究工件已同步",
+  RESEARCH_IMPORTED: "研究配置已导入",
+  RESEARCH_CANCELLED: "研究已取消",
 };
 
 export function stateLabel(state: string | null | undefined): string {

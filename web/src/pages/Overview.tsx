@@ -21,6 +21,7 @@ export function OverviewPage() {
   const experiments = useMemo(() => [...(q.data?.series.experiments || [])].sort((a, b) => a.ts.localeCompare(b.ts)), [q.data]);
   const bestSeries = q.data?.series.best || [];
   const baseline = active?.baseline_score ?? null;
+  const metricLabel = active?.primary_metric || "候选分数";
 
   const action = useMutation({
     mutationFn: ({ id, act }: { id: string; act: string }) => post(`/api/projects/${id}/actions/${act}`),
@@ -53,13 +54,13 @@ export function OverviewPage() {
       axisTick: { show: false },
     },
     yAxis: {
-      type: "value", scale: true, min: baseline ? Math.floor((Math.min(baseline, ...experiments.map((e) => e.candidate_score || 1)) - 0.05) * 10) / 10 : undefined,
+      type: "value", scale: true,
       splitLine: { lineStyle: { color: p.grid } },
       axisLabel: { color: p.text, fontSize: 9 },
     },
     series: [
       {
-        name: "候选 macro-F1", type: "line", data: experiments.map((e) => e.candidate_score),
+        name: `候选 ${metricLabel}`, type: "line", data: experiments.map((e) => e.candidate_score),
         symbol: "circle", symbolSize: 5, lineStyle: { color: p.blue, width: 1.4 }, itemStyle: { color: p.blue },
         areaStyle: { color: p.blue, opacity: 0.05 },
       },
@@ -72,7 +73,7 @@ export function OverviewPage() {
         lineStyle: { color: p.amber, width: 1, type: "dashed" as const }, itemStyle: { color: p.amber },
       }] : []),
     ],
-  }), [experiments, bestSeries, baseline, p]);
+  }), [experiments, bestSeries, baseline, p, metricLabel]);
 
   if (q.isLoading) return <div className="page"><Spinner label="正在加载控制台" /></div>;
   if (q.error) return <div className="page"><ErrorBox error={q.error} /></div>;

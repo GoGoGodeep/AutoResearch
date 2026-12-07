@@ -14,7 +14,10 @@ def _client_and_csrf():
         r = client.post("/api/auth/login", json={"username": "apitest", "password": "test-password-123"})
         if r.status_code != 200:
             # fall back to a direct user creation only for isolated test databases
-            create_user("apitest2", "test-password-123")
+            try:
+                create_user("apitest2", "test-password-123")
+            except Exception:
+                pass
             r = client.post("/api/auth/login", json={"username": "apitest2", "password": "test-password-123"})
     assert r.status_code == 200, r.text
     return client, {"X-CSRF-Token": r.json()["csrf"]}

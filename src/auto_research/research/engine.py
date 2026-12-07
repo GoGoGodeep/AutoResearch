@@ -14,10 +14,16 @@ from typing import Any
 from .. import budget, db, resources
 from ..artifacts import put_json, put_text
 from ..config import ROOT, get_settings, new_id, now_iso
-from ..evaluation.rule_router import BASELINE_CONFIG, config_hash, propose_candidate
 from ..events import emit, emit_on
 from ..state import set_project_state
 from ..experiments.gitops import commit_candidate, ensure_repo, git_exe
+
+
+def _rule_router_api():
+    """Lazy legacy adapter; the generic engine path does not import rule_router."""
+    from ..evaluation.rule_router import BASELINE_CONFIG, config_hash, propose_candidate
+
+    return BASELINE_CONFIG, config_hash, propose_candidate
 
 PROGRAM_MD = """# Program: Deterministic Rule Router
 
@@ -201,6 +207,11 @@ class Engine:
             return
         cfg = db.json_load(p["config_json"], {})
         demo = cfg.get("demo")
+        if cfg.get("execution_adapter") == "command":
+            from .generic_engine import step_project as generic_step
+
+            if generic_step(self, p):
+                return
         if demo == "rule_router":
             if state == "BASELINING":
                 self._baseline(p)
@@ -241,6 +252,13 @@ class Engine:
         ws = self.settings.workspaces_dir / project["id"]
         ws.mkdir(parents=True, exist_ok=True)
         repo = ws / "repo"
+        cfg = db.json_load(project.get("config_json"), {})
+        if cfg.get("execution_adapter") == "command":
+            # Generic projects bring their own repository/scripts; do not seed
+            # the rule-router demo files.
+            repo.mkdir(parents=True, exist_ok=True)
+            return repo
+        BASELINE_CONFIG, _, _ = _rule_router_api()
         if not (repo / "configs").exists():
             files = {
                 "program.md": PROGRAM_MD,
@@ -324,6 +342,7 @@ class Engine:
     def _baseline(self, p: dict[str, Any]) -> None:
         pid = p["id"]
         repo = self._workspace(p)
+        BASELINE_CONFIG, _, _ = _rule_router_api()
         ev = self._eval(p, BASELINE_CONFIG, label="baseline", split="dev", bootstrap_rounds=120)
         if not ev["ok"] or not ev["result"]:
             with db.tx() as conn:
@@ -375,6 +394,7 @@ class Engine:
     # ---------- experiment cycle ----------
     def _cycle(self, p: dict[str, Any]) -> None:
         pid = p["id"]
+        BASELINE_CONFIG, config_hash, propose_candidate = _rule_router_api()
         status = budget.budget_status(p)
         if status["experiments_used"] >= int(status["limits"]["max_experiments"]):
             self._begin_finalize(p, "实验预算已耗尽")
@@ -668,6 +688,7 @@ class Engine:
     # ---------- finalization ----------
     def _finalize(self, p: dict[str, Any]) -> None:
         pid = p["id"]
+        BASELINE_CONFIG, _, _ = _rule_router_api()
         branch = db.query_one("SELECT * FROM branches WHERE id=?", (p["current_branch_id"],))
         best_config = db.json_load(branch["best_config_json"], BASELINE_CONFIG) if branch else BASELINE_CONFIG
         best_plan = db.query_one(

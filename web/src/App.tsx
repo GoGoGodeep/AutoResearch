@@ -6,6 +6,8 @@ import { ToastProvider } from "./components/ui";
 import { LoginPage, SetupPage } from "./pages/Auth";
 import { OverviewPage } from "./pages/Overview";
 import { ProjectsPage } from "./pages/Projects";
+import { QuickstartPage } from "./pages/Quickstart";
+import { ProjectBuilderPage } from "./pages/ProjectBuilder";
 import { ProjectDetailPage } from "./pages/ProjectDetail";
 import { ExperimentsPage } from "./pages/Experiments";
 import { GraphPage } from "./pages/Graph";
@@ -37,7 +39,10 @@ export default function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<OverviewPage />} />
+          <Route path="/quickstart" element={<QuickstartPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/new" element={<ProjectBuilderPage />} />
+          <Route path="/projects/new/:id" element={<ProjectBuilderPage />} />
           <Route path="/projects/:id" element={<ProjectDetailPage />} />
           <Route path="/experiments" element={<ExperimentsPage />} />
           <Route path="/graph" element={<GraphPage />} />

@@ -73,7 +73,17 @@ CREATE TABLE IF NOT EXISTS projects (
   error TEXT,
   control TEXT NOT NULL DEFAULT '',
   worker_note TEXT,
-  archived INTEGER NOT NULL DEFAULT 0
+  archived INTEGER NOT NULL DEFAULT 0,
+  research_type TEXT NOT NULL DEFAULT 'algorithm_optimization',
+  creation_mode TEXT NOT NULL DEFAULT 'legacy',
+  protocol_json TEXT NOT NULL DEFAULT '{}',
+  resources_json TEXT NOT NULL DEFAULT '{}',
+  preflight_json TEXT NOT NULL DEFAULT '{}',
+  builder_json TEXT NOT NULL DEFAULT '{}',
+  protocol_version INTEGER NOT NULL DEFAULT 0,
+  protocol_frozen_at TEXT,
+  protocol_hash TEXT,
+  workspace_ref TEXT
 );
 
 CREATE TABLE IF NOT EXISTS branches (
@@ -404,6 +414,97 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS project_documents (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  doc_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  state TEXT NOT NULL DEFAULT 'draft',
+  sha256 TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'generated',
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(project_id, doc_type, version)
+);
+
+CREATE TABLE IF NOT EXISTS planner_runs (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  provider TEXT,
+  mode TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'queued',
+  request_json TEXT NOT NULL DEFAULT '{}',
+  plan_json TEXT NOT NULL DEFAULT '{}',
+  validation_json TEXT NOT NULL DEFAULT '{}',
+  task_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS evaluator_protocols (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  validation_json TEXT NOT NULL DEFAULT '{}',
+  state TEXT NOT NULL DEFAULT 'draft',
+  hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  frozen_at TEXT,
+  UNIQUE(project_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS preflight_runs (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  passed INTEGER NOT NULL DEFAULT 0,
+  protocol_hash TEXT,
+  checks_json TEXT NOT NULL DEFAULT '[]',
+  report_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS import_jobs (
+  id TEXT PRIMARY KEY,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  source TEXT NOT NULL DEFAULT 'files',
+  filename TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'parsed',
+  parsed_json TEXT NOT NULL DEFAULT '{}',
+  conflicts_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS import_spec_jobs (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  state TEXT NOT NULL DEFAULT 'UPLOADED',
+  stage TEXT NOT NULL DEFAULT 'file_received',
+  progress_json TEXT NOT NULL DEFAULT '{}',
+  files_json TEXT NOT NULL DEFAULT '[]',
+  source_json TEXT NOT NULL DEFAULT '{}',
+  parsed_json TEXT NOT NULL DEFAULT '{}',
+  provenance_json TEXT NOT NULL DEFAULT '[]',
+  conflicts_json TEXT NOT NULL DEFAULT '[]',
+  missing_json TEXT NOT NULL DEFAULT '{}',
+  validation_json TEXT NOT NULL DEFAULT '{}',
+  review_json TEXT NOT NULL DEFAULT '{}',
+  semantic_json TEXT NOT NULL DEFAULT '{}',
+  field_decisions_json TEXT NOT NULL DEFAULT '{}',
+  diff_json TEXT NOT NULL DEFAULT '{}',
+  version INTEGER NOT NULL DEFAULT 1,
+  error TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  confirmed_at TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_projects_state ON projects(state);
 CREATE INDEX IF NOT EXISTS idx_hypotheses_project ON hypotheses(project_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_plans_project ON experiment_plans(project_id, created_at);
@@ -416,9 +517,16 @@ CREATE INDEX IF NOT EXISTS idx_events_seq ON events(seq);
 CREATE INDEX IF NOT EXISTS idx_events_project ON events(project_id, seq);
 CREATE INDEX IF NOT EXISTS idx_resources_ts ON resource_samples(ts);
 CREATE INDEX IF NOT EXISTS idx_memory_project ON research_memory(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_documents_project ON project_documents(project_id, doc_type, version);
+CREATE INDEX IF NOT EXISTS idx_planner_project ON planner_runs(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_evaluators_project ON evaluator_protocols(project_id, version);
+CREATE INDEX IF NOT EXISTS idx_preflight_project ON preflight_runs(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_import_project ON import_jobs(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_import_spec_project ON import_spec_jobs(project_id, version);
+CREATE INDEX IF NOT EXISTS idx_import_spec_state ON import_spec_jobs(state, updated_at);
 """
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -523,6 +631,18 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "projects", "worker_note", "TEXT")
     _ensure_column(conn, "projects", "archived", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(conn, "branches", "best_config_json", "TEXT NOT NULL DEFAULT '{}'")
+    # Research Project Builder V2 (schema 3). Legacy rows stay readable and keep
+    # creation_mode='legacy' so the original start path is unchanged.
+    _ensure_column(conn, "projects", "research_type", "TEXT NOT NULL DEFAULT 'algorithm_optimization'")
+    _ensure_column(conn, "projects", "creation_mode", "TEXT NOT NULL DEFAULT 'legacy'")
+    _ensure_column(conn, "projects", "protocol_json", "TEXT NOT NULL DEFAULT '{}'")
+    _ensure_column(conn, "projects", "resources_json", "TEXT NOT NULL DEFAULT '{}'")
+    _ensure_column(conn, "projects", "preflight_json", "TEXT NOT NULL DEFAULT '{}'")
+    _ensure_column(conn, "projects", "builder_json", "TEXT NOT NULL DEFAULT '{}'")
+    _ensure_column(conn, "projects", "protocol_version", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(conn, "projects", "protocol_frozen_at", "TEXT")
+    _ensure_column(conn, "projects", "protocol_hash", "TEXT")
+    _ensure_column(conn, "projects", "workspace_ref", "TEXT")
 
 
 def _seed_demo(c: sqlite3.Connection) -> None:

@@ -13,6 +13,7 @@ const NAV: { section: string; items: { to: string; label: string; icon: IconName
     section: "研究",
     items: [
       { to: "/", label: "总览", icon: "overview" },
+      { to: "/quickstart", label: "一键研究", icon: "spark" },
       { to: "/projects", label: "研究项目", icon: "projects" },
       { to: "/experiments", label: "实验记录", icon: "experiments" },
       { to: "/graph", label: "研究图谱", icon: "graph" },

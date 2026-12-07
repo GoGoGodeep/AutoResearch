@@ -37,6 +37,10 @@ def generate_report(project_id: str) -> dict[str, Any]:
     p = db.query_one("SELECT * FROM projects WHERE id=?", (project_id,))
     if not p:
         raise KeyError(project_id)
+    if db.json_load(p["config_json"], {}).get("execution_adapter") == "command":
+        from .generic_reporting import generate_generic_report
+
+        return generate_generic_report(p)
     goal = db.json_load(p["goal_json"], {})
     config = db.json_load(p["config_json"], {})
     baseline = db.json_load(p["baseline_json"], {})

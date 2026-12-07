@@ -12,9 +12,9 @@ every experiment with evidence, and exposes a real LAN-ready web console plus a 
 
 > **Status is explicit, not aspirational.** The deterministic CPU demo is verified
 > end-to-end. The three desktop harnesses are detected and their bridge/config paths
-> are implemented. QwenWork's MCP pull and file-handoff round-trips are verified;
-> **no desktop agent auto-trigger has been verified yet**. The UI marks auto-trigger
-> as `unverified` and never pretends a task is running.
+> are implemented. All three MCP pull round-trips are verified (nonce-matched), and
+> QwenWork file handoff is verified. **No desktop agent auto-trigger has been verified
+> yet**; the UI marks auto-trigger as `unverified` and never pretends a task is running.
 
 ---
 
@@ -30,7 +30,7 @@ every experiment with evidence, and exposes a real LAN-ready web console plus a 
 | API/UI | React console built; Playwright walkthrough of dashboard/project/graph/agents/resources | PASS |
 | Tests | `22 passed` (`pytest -q`) | PASS |
 | Harness installation | WorkBuddy 5.12.3, 千问办公 2.4.4, 豆包工作 2.38.25 installed & running | verified |
-| Harness round-trip | QwenWork MCP pull and file handoff: nonce-matched tasks; WorkBuddy/Doubao pending | partial |
+| Harness round-trip | All three MCP pull: nonce-matched; QwenWork file handoff: nonce-matched | PASS |
 
 See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for commands, exit codes and the full
 acceptance matrix, and [`docs/HARNESS_CAPABILITIES.md`](docs/HARNESS_CAPABILITIES.md)
@@ -128,9 +128,9 @@ Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | 千问工作 2.4.4 | running | MCP pull, file handoff, manual | **unverified** |
 | 豆包工作 2.38.25 | running | MCP pull, file handoff, manual | **unverified** |
 
-QwenWork MCP pull and file handoff round-trips are verified with nonce-matched tasks
-(`task_7b7e9cc9e06e`, `task_333725ac03ae`). Auto-trigger remains unverified for all three.
-The other two clients still need their MCP configuration imported/trusted.
+QwenWork MCP pull (`task_7b7e9cc9e06e`), WorkBuddy MCP pull (`task_0081bc855de3`) and
+Doubao MCP pull (`task_2c4b8e2c1300`) are verified with matching nonces; QwenWork file
+handoff (`task_333725ac03ae`) is verified. Auto-trigger remains unverified for all three.
 
 The bridge exposes 11 MCP tools (`claim_task`, `submit_result`, `read_artifact`,
 `heartbeat`, `request_experiment`, …) with leases, fencing tokens and idempotent
@@ -158,6 +158,15 @@ Per-provider guides:
 
 ## Web console
 
+- **Research Project Builder** — four-step wizard (definition → protocol → resources →
+  preflight), AI-assisted / expert / import modes, dynamic evaluator and metric editor,
+  draft resume, protocol freeze, nine generated research artifacts, and a real preflight
+  gate before any formal run.
+- **Intelligent Markdown import (V3)** — upload-first flow; Markdown AST parsing,
+  deterministic field extraction, optional verified-Harness semantic analysis,
+  per-field provenance with source line ranges, conflict review, preparation tasks,
+  and a persisted import state machine (`import_spec_jobs`). See
+  `docs/SPEC_IMPORT_V3.md`.
 - **Overview** — project portfolio, real optimization trajectory, compute, harnesses,
   findings, pipeline state.
 - **Project workspace** — overview, hypotheses, experiments, research graph, memory,
